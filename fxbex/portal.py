@@ -15,6 +15,7 @@ import zipfile
 from .hub import CATALOG, catalog_matches, resolve_package, _local_package
 from .diagnostics import describe_error, worker_exit
 from .lora import scene_prompt
+from .openai_images import generate as generate_images
 from .service import PackageService, WorkerRequestError
 from .settings import cache_root
 
@@ -334,6 +335,11 @@ def handler(manager,port):
                     self.send(200,manager.call('web',self.path.rsplit('/',1)[1],data,expected_key=self.headers.get('X-FXBX-Model-Key')))
                 elif self.path=='/predict':
                     result=manager.call('predict',data,expected_key=self.headers.get('X-FXBX-Model-Key'));result.pop('ok',None);self.send(200,result)
+                elif self.path=='/v1/images/generations':
+                    key=self.headers.get('X-FXBX-Model-Key')
+                    def predict(inputs):
+                        result=manager.call('predict',inputs,expected_key=key);result.pop('ok',None);return result
+                    self.send(200,generate_images(data,manager.config or {'model':None},predict))
                 elif self.path=='/v1/chat/completions':
                     supported={'model','messages','max_tokens','max_completion_tokens','stream','temperature','n'}
                     if set(data)-supported or data.get('stream') or data.get('temperature',0)!=0 or data.get('n',1)!=1:raise ValueError('Unsupported chat options')

@@ -53,7 +53,7 @@ with LLM("chat.fxbx") as model:
 fxbx serve --port 8000
 ```
 
-채팅은 `http://127.0.0.1:8000/v1/chat/completions`에서 OpenAI 호환 비스트리밍 요청을, 예측 모델은 `/predict`에서 JSON 입력을 받습니다. 지원하는 생성 옵션은 모델과 어댑터에 따라 달라집니다.
+채팅은 `http://127.0.0.1:8000/v1/chat/completions`에서 OpenAI 호환 비스트리밍 요청을, 이미지 생성 모델은 `/v1/images/generations`에서 OpenAI 호환 요청(`prompt`, `n`≤4, `size`, `seed`·`steps` 확장)을 받아 `b64_json`으로 돌려줍니다. 예측 모델은 `/predict`에서 JSON 입력을 받습니다. 지원하는 생성 옵션은 모델과 어댑터에 따라 달라집니다.
 
 ### 브라우저 화면과 SSH 터널
 
