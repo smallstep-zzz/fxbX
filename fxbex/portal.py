@@ -339,7 +339,8 @@ def handler(manager,port):
                     key=self.headers.get('X-FXBX-Model-Key')
                     def predict(inputs):
                         result=manager.call('predict',inputs,expected_key=key);result.pop('ok',None);return result
-                    self.send(200,generate_images(data,manager.config or {'model':None},predict))
+                    if not manager.config:raise ValueError(manager.error or '모델을 먼저 서빙하세요.')
+                    self.send(200,generate_images(data,manager.config,predict))
                 elif self.path=='/v1/chat/completions':
                     supported={'model','messages','max_tokens','max_completion_tokens','stream','temperature','n'}
                     if set(data)-supported or data.get('stream') or data.get('temperature',0)!=0 or data.get('n',1)!=1:raise ValueError('Unsupported chat options')
