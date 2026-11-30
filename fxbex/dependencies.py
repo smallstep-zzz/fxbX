@@ -11,12 +11,13 @@ from .package import PackageError
 
 RNGD_SETUP = 'https://developer.furiosa.ai/v2026.4.0/en/get_started/prerequisites.html'
 _PYPI = frozenset({'furiosa-torch', 'furiosa-tcc', 'furiosa-kernels',
-                  'furiosa-kernels-contrib', 'transformers', 'safetensors',
+                  'furiosa-kernels-contrib', 'transformers', 'tokenizers', 'safetensors',
                   'diffusers', 'accelerate', 'onnx', 'onnx2torch', 'numpy', 'pillow', 'sentencepiece',
-                  'trimesh', 'scikit-image', 'einops', 'omegaconf', 'xatlas', 'moderngl'})
+                  'protobuf', 'requests', 'trimesh', 'scikit-image', 'einops', 'omegaconf', 'xatlas', 'moderngl'})
 _IMPORTS = {name: name for name in (*_PYPI, 'torch', 'torchvision') if '-' not in name}
 _IMPORTS.update({'PIL': 'pillow', 'furiosa': 'furiosa-torch', 'furiosa.torch': 'furiosa-torch'})
 _IMPORTS['skimage'] = 'scikit-image'
+ASSUME_YES = 'FXBX_ASSUME_YES'  # non-interactive consent, e.g. CI or a clean-install check
 _VERSION = re.compile(r'[0-9][0-9A-Za-z.]*(?:\+[0-9A-Za-z.]+)?')
 
 
@@ -27,9 +28,14 @@ def installed_version(name):
         return None
 
 
+def canonical(name):
+    """PEP 503 name: `Pillow` and `pillow`, `scikit_image` and `scikit-image` are one package."""
+    return re.sub(r'[-_.]+', '-', name).lower()
+
+
 class MissingPackages(PackageError):
     def __init__(self, missing):
-        self.missing = missing
+        self.missing = {canonical(name): version for name, version in missing.items()}
         names = ', '.join(f'{name}=={version}' if version else name for name, version in missing.items())
         super().__init__(f'Missing required packages in Python {sys.executable}: {names}. '
                          'Use a compatible SDK Python with fxbX installed '
@@ -40,7 +46,7 @@ def installation_commands(missing):
     commands = []
     pypi = []
     torch_version = installed_version('torch') or missing.get('torch')
-    missing = dict(missing)
+    missing = {canonical(name): version for name, version in missing.items()}
     if 'onnx2torch' in missing:
         if not isinstance(torch_version, str) or not _VERSION.fullmatch(torch_version):
             return []
@@ -88,12 +94,17 @@ def offer_install(error, stream):
         return False
     for command in commands:
         print(shlex.join(command), file=stream)
-    if not sys.stdin.isatty():
-        return False
-    print(error, file=stream)
-    print('Install the missing Python packages above? [y/N] ', end='', file=stream, flush=True)
-    if sys.stdin.readline().strip().lower() not in ('y', 'yes'):
-        return False
+    if os.environ.get(ASSUME_YES) == '1':
+        print(error, file=stream)
+        print(f'{ASSUME_YES}=1: installing the packages above.', file=stream, flush=True)
+    else:
+        if not sys.stdin.isatty():
+            print(f'Run the commands above, or set {ASSUME_YES}=1 to let fxbX run them.', file=stream)
+            return False
+        print(error, file=stream)
+        print('Install the missing Python packages above? [y/N] ', end='', file=stream, flush=True)
+        if sys.stdin.readline().strip().lower() not in ('y', 'yes'):
+            return False
     env = {key: value for key, value in os.environ.items() if not key.startswith('PIP_')}
     env['PIP_CONFIG_FILE'] = os.devnull
     for command in commands:
