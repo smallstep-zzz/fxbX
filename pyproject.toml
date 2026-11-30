@@ -36,4 +36,4 @@ fxbx = "fxbex.cli:main"
 include = ["fxbx*", "fxbex*"]
 
 [tool.setuptools.package-data]
-fxbex = ["web_demo.html", "portal.html"]
+fxbex = ["web_demo.html", "portal.html", "diagnostics.js"]
