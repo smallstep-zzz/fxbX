@@ -403,8 +403,9 @@ class ExecutionFXB:
     supports_complex_views=True
     supports_packed_int64_words=True
     supports_index64_views=True
-    def __init__(self,path,*,weights=None,device='furiosa:0',max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2):
+    def __init__(self,path,*,weights=None,device='furiosa:0',max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2,qualification=None):
         if device!='furiosa:0':raise ExecutionPlanError('Only furiosa:0 is qualified')
+        self._qualification_path=qualification;self.qualification=None
         if type(max_request_states)!=int or max_request_states<1:raise ExecutionPlanError('max_request_states must be a positive integer')
         if type(load_buffers) is not int or load_buffers not in (1,2):raise ExecutionPlanError('load_buffers must be 1 or 2')
         if type(load_buffer_bytes) is not int or load_buffer_bytes<1:raise ExecutionPlanError('load_buffer_bytes must be positive')
@@ -451,12 +452,27 @@ class ExecutionFXB:
         with self._lock:
             if self.stack is not None:raise ExecutionPlanError('Session already open')
             self.stack=ExitStack()
-            try:self._load()
+            try:
+                self._load()
+                self._report_qualification()
             except BaseException as error:
+                self._annotate_failure(error)
                 try:self.close()
                 except BaseException as cleanup:raise error from cleanup
                 raise
             return self
+    def _report_qualification(self):
+        from . import qualification as q
+        self.qualification=q.assess_session(self.path,self.plan,self.weights,self._qualification_path)
+        q.announce(self.qualification)
+    def _annotate_failure(self,error):
+        from . import qualification as q
+        q.annotate_failure(error,getattr(self,'qualification',None) or self._unloaded_report())
+    def _unloaded_report(self):
+        # A load that failed before the receipt was compared still gets the verified-platform note.
+        from . import qualification as q
+        try:return q.assess_session(self.path,self.plan,self.weights,self._qualification_path)
+        except Exception:return None
     def _load(self):
         if self.metadata_only:
             import torch
@@ -783,6 +799,15 @@ class ExecutionFXB:
     def predict(self,inputs=(),*,output_device='cpu',state=None):
         return self.run('forward',inputs,output_device=output_device,state=state)
     def run(self,entry,inputs=(),*,output_device='cpu',state=None):
+        try:return self._run(entry,inputs,output_device=output_device,state=state)
+        except Exception as error:
+            from . import qualification as q
+            report=getattr(self,'qualification',None)
+            q.annotate_failure(error,report)
+            note=q.scope_notice(report,entry,output_device)
+            if note:q.add_note(error,note)
+            raise
+    def _run(self,entry,inputs=(),*,output_device='cpu',state=None):
         queued=time.perf_counter()
         with self._lock:
             wait_s=time.perf_counter()-queued;started=time.perf_counter()
