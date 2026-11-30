@@ -377,6 +377,14 @@ def handler(manager,port):
     return Handler
 
 
+def tunnel_hint(port,env=os.environ):
+    """SSH로 접속한 서버에서 띄웠을 때, 내 PC 브라우저로 접속하는 방법. SSH 세션이 아니면 None."""
+    if not (env.get('SSH_CONNECTION') or env.get('SSH_TTY')):return None
+    return (f'원격 서버에서 실행 중이라 이 주소는 서버 안에서만 열립니다. 내 PC 터미널에서 아래를 실행해 두고 '
+            f'브라우저로 http://127.0.0.1:{port}/ 를 여세요 (<서버>는 평소 ssh로 접속하는 이름):\n'
+            f'  ssh -N -L {port}:127.0.0.1:{port} <서버>')
+
+
 def launch(port=8000,*,initial=None,loras=None,load_options=None):
     try:models=read_catalog()
     except (OSError,ValueError):
@@ -385,6 +393,8 @@ def launch(port=8000,*,initial=None,loras=None,load_options=None):
     manager=ModelManager(models,initial=initial,loras=loras,load_options=load_options)
     with ThreadingHTTPServer(('127.0.0.1',port),handler(manager,port)) as server:
         print(f'fxbX 모델 서빙: http://127.0.0.1:{server.server_port}/ (Ctrl-C로 종료)',flush=True)
+        hint=tunnel_hint(server.server_port)
+        if hint:print(hint,flush=True)
         if manager.initial:manager.start(manager.initial,manager.default_loras)
         try:server.serve_forever()
         except KeyboardInterrupt:pass
