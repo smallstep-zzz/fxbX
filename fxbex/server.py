@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 
 from .web_demo import WebDemo
+from .openai_images import generate as generate_images
 from .diagnostics import describe_error
 
 
@@ -77,6 +78,8 @@ def serve(session,port,*,invoke=None):
                     self.send(200,{'id':f'chatcmpl-{time.time_ns()}','object':'chat.completion','created':int(time.time()),'model':session.manifest['model']['name'],
                                   'choices':[{'index':0,'message':{'role':'assistant','content':result['text']},'finish_reason':'stop'}],'fxbex':result})
                 elif self.path=='/predict':self.send(200,invoke(lambda: session.predict(request)))
+                elif self.path=='/v1/images/generations':
+                    self.send(200,generate_images(request,demo.config,lambda inputs:invoke(lambda: session.predict(inputs))))
                 else:self.send(404,{'error':'Unknown endpoint'})
             except Exception as exc:self.send(400,{'error':{**describe_error(exc),'type':'invalid_request_error','param':None}})
     with HTTPServer(('127.0.0.1',port),Handler) as server:
