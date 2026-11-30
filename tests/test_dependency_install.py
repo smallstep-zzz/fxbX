@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 from fxbex.cli import main
-from fxbex.dependencies import MissingPackages, installation_commands, offer_install
+from fxbex.dependencies import ASSUME_YES, MissingPackages, canonical, installation_commands, offer_install
 
 
 class Terminal(io.StringIO):
@@ -22,6 +22,36 @@ class DependencyInstall(unittest.TestCase):
         self.assertEqual(installation_commands({'onnx': '1.0; arbitrary'}), [])
         self.assertIn('https://download.pytorch.org/whl/cpu', installation_commands({'torch': '2.10.0+cpu'})[0])
         self.assertIn('huggingface_hub>=0.24,<2', installation_commands({'transformers': '4.35.0'})[0])
+
+    def test_declared_adapter_packages_install_whatever_their_spelling(self):
+        # RF-DETR-Nano declares Pillow, numpy, safetensors, tokenizers, torchvision and transformers.
+        self.assertEqual(canonical('Pillow'), 'pillow')
+        self.assertEqual(canonical('scikit_image'), 'scikit-image')
+        with patch('fxbex.dependencies.installed_version', side_effect={'torch': '2.10.0+cpu'}.get):
+            commands = installation_commands({'Pillow': '13.0.0', 'numpy': '2.4.6', 'tokenizers': '0.23.3',
+                                              'transformers': '5.20.2', 'torchvision': '0.25.0+cpu'})
+        flat = [part for command in commands for part in command]
+        for requirement in ('pillow==13.0.0', 'numpy==2.4.6', 'tokenizers==0.23.3', 'transformers==5.20.2',
+                            'torchvision==0.25.0+cpu'):
+            self.assertIn(requirement, flat)
+        self.assertEqual(installation_commands({'Pillow': '13.0.0; rm -rf /'}), [])
+
+    def test_assume_yes_installs_without_a_terminal_and_only_when_set(self):
+        error = MissingPackages({'onnx': '1.20.0'})
+        with patch('sys.stdin', io.StringIO('')), patch('subprocess.run') as install:
+            self.assertFalse(offer_install(error, io.StringIO()))
+            install.assert_not_called()
+        for value in ('0', 'yes'):
+            with patch.dict('os.environ', {ASSUME_YES: value}), patch('sys.stdin', io.StringIO('')), \
+                    patch('subprocess.run') as install:
+                self.assertFalse(offer_install(error, io.StringIO()))
+                install.assert_not_called()
+        out = io.StringIO()
+        with patch.dict('os.environ', {ASSUME_YES: '1'}), patch('sys.stdin', io.StringIO('')), \
+                patch('subprocess.run') as install:
+            self.assertTrue(offer_install(error, out))
+        self.assertEqual(install.call_count, 1)
+        self.assertIn('onnx==1.20.0', out.getvalue())
 
     def test_non_interactive_and_decline_do_not_install(self):
         error = MissingPackages({'onnx': '1.20.0'})
