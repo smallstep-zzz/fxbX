@@ -137,7 +137,7 @@ def _tensor_matches(value, spec, torch):
 
 class GraphFXB:
     """Explicit single-EDF consumer; not Furiosa-LLM architecture dispatch."""
-    def __new__(cls,path,*,weights=None,device='furiosa:0',max_request_states=1):
+    def __new__(cls,path,*,weights=None,device='furiosa:0',max_request_states=1,qualification=None):
         if cls is GraphFXB:
             from .native_fxb import MAX_PRODUCER_SIZE, _producer_json
             execution=False
@@ -152,9 +152,11 @@ class GraphFXB:
                 pass  # The existing integrity reader returns the detailed error.
             if execution:
                 from .execution_fxb import ExecutionFXB
-                return ExecutionFXB(path,weights=weights,device=device,max_request_states=max_request_states)
+                return ExecutionFXB(path,weights=weights,device=device,max_request_states=max_request_states,qualification=qualification)
         return super().__new__(cls)
-    def __init__(self, path, *, weights=None, device='furiosa:0',max_request_states=1):
+    def __init__(self, path, *, weights=None, device='furiosa:0',max_request_states=1,qualification=None):
+        self._qualification_path = qualification
+        self.qualification = None
         if max_request_states!=1:raise GraphFXBError('Legacy single-EDF graphs have no request-state API')
         if device != 'furiosa:0':
             raise GraphFXBError('Only the explicit furiosa:0 device is supported')
@@ -174,8 +176,14 @@ class GraphFXB:
             raise GraphFXBError('Graph is already loaded')
         self.stack = ExitStack()
         try:
-            return self._load()
+            loaded = self._load()
+            from . import qualification as q
+            self.qualification = q.assess_session(self.path, self.plan, self.weights, self._qualification_path)
+            q.announce(self.qualification)
+            return loaded
         except BaseException as error:
+            from . import qualification as q
+            q.annotate_failure(error, self.qualification)
             try:
                 self.close()
             except BaseException as cleanup:

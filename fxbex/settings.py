@@ -39,6 +39,16 @@ def delegate_npu_lock(fd):
         _adapter_lease.reset(token)
 
 
+def inherited_lease_fd():
+    """The scheduler lease descriptor this process holds, for a child process that must share it."""
+    inherited = _adapter_lease.get()
+    if inherited is None:
+        inherited = os.environ.get('FXBEX_NPU_LOCK_FD')
+    if inherited is None:
+        raise RuntimeError('No inherited NPU lease')
+    return int(inherited)
+
+
 @contextlib.contextmanager
 def npu_lock():
     """Acquire or adopt a scheduler lease; never unlock the parent's file description."""
