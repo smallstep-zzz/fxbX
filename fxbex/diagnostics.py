@@ -82,10 +82,11 @@ def describe_error(exc):
     reason = str(exc).strip() or type(exc).__name__
     reason = re.sub(r'(https?://[^\s?]+)\?[^\s]+', r'\1?[redacted]', reason)[:1500]
     if isinstance(exc, (MissingPackages, ModuleNotFoundError)):
-        if isinstance(exc, MissingPackages) or missing_import(exc) is not None:
+        found = exc if isinstance(exc, MissingPackages) else missing_import(exc)
+        if found is not None:
             return diagnostic('sdk_packages_missing', reason,
                               '패키지 요구사항에 맞는 SDK 환경에서 fxbX를 실행하거나 FXBEX_WORKER_PYTHON으로 해당 Python을 지정하세요.',
-                              command='fxbx doctor')
+                              command='fxbx doctor', missing=found.missing)
     if reason.startswith('NPU busy:') or isinstance(exc, BlockingIOError):
         return diagnostic('npu_busy', '다른 작업이 NPU를 사용 중입니다.',
                           '다른 fxbX 콘솔에서 서빙을 중지하거나 기존 NPU 작업이 끝난 뒤 다시 시도하세요.')

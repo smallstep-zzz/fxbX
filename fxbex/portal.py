@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import sys
 import threading
 import time
 from urllib.request import urlopen
@@ -17,6 +18,8 @@ from .diagnostics import describe_error, worker_exit
 from .lora import scene_prompt
 from .openai_images import generate as generate_images
 from .service import PackageService, WorkerRequestError
+from .dependencies import MissingPackages, offer_install
+from .settings import runtime_python
 from .settings import cache_root
 
 
@@ -211,12 +214,32 @@ class ModelManager:
     def _load(self, service, identifier, loras):
         with self.lock:
             if self.closing:raise RuntimeError('Model manager closed')
-        loaded=service.load(self.progress,loras=loras)
+        attempted=set()
+        while True:
+            try:
+                loaded=service.load(self.progress,loras=loras);break
+            except WorkerRequestError as exc:
+                if not self._installed_missing(exc,attempted):raise
         config=loaded.get('web_config') or service.web('config')
         config=self._with_recommended_prompts(config, identifier)
         with self.lock:
             if self.closing:raise RuntimeError('Model manager closed')
             self.config=config;self.phase='ready';self.error='';self.failure=None
+
+    def _installed_missing(self,exc,attempted):
+        """`fxbx run` offers to install packages a model declares; do the same here (consent in this terminal)."""
+        missing=(getattr(exc,'diagnostic',None) or {}).get('missing')
+        if not isinstance(missing,dict) or not missing or attempted.intersection(missing):return False
+        if Path(runtime_python()).resolve()!=Path(sys.executable).resolve():return False  # pip would target the wrong Python
+        attempted.update(missing)
+        self.progress('installing','필요한 패키지 설치 확인 중 · 서버를 실행한 터미널을 확인하세요')
+        try:
+            if not offer_install(MissingPackages(missing),sys.stderr):return False
+        except Exception as install_error:
+            raise WorkerRequestError('패키지 설치에 실패했습니다: '+str(install_error)[:300],fatal=False) from install_error
+        from importlib import invalidate_caches
+        invalidate_caches()
+        return True
 
     def progress(self,phase,label):
         with self.lock:self.phase='loading';self.error='';self.label=str(label)[:300]
@@ -339,7 +362,8 @@ def handler(manager,port):
                     key=self.headers.get('X-FXBX-Model-Key')
                     def predict(inputs):
                         result=manager.call('predict',inputs,expected_key=key);result.pop('ok',None);return result
-                    self.send(200,generate_images(data,manager.config or {'model':None},predict))
+                    if not manager.config:raise ValueError(manager.error or '모델을 먼저 서빙하세요.')
+                    self.send(200,generate_images(data,manager.config,predict))
                 elif self.path=='/v1/chat/completions':
                     supported={'model','messages','max_tokens','max_completion_tokens','stream','temperature','n'}
                     if set(data)-supported or data.get('stream') or data.get('temperature',0)!=0 or data.get('n',1)!=1:raise ValueError('Unsupported chat options')

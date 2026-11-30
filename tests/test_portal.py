@@ -28,6 +28,25 @@ class PortalTests(TestCase):
         self.addCleanup(manager.close);return manager
     def ready(self,manager,model='owner/a@v1'):
         manager.start(model);manager.thread.result(timeout=3);self.assertEqual(manager.snapshot()['phase'],'ready')
+    def test_serve_offers_install_of_missing_packages_then_loads(self):
+        missing={'diffusers':'0.41.0'}
+        class Missing(FakeService):
+            def load(self,progress,*,loras=None):
+                if not self.__class__.installed:raise WorkerRequestError('missing',diagnostic={'code':'sdk_packages_missing','message':'missing','missing':missing})
+                return super().load(progress,loras=loras)
+        Missing.installed=False
+        def install(error,stream):
+            self.assertEqual(error.missing,missing);Missing.installed=True;return True
+        manager=ModelManager([{'id':'owner/a@v1','name':'a'}],service_factory=Missing,resolve=lambda value:'/tmp/a.fxbx');self.addCleanup(manager.close)
+        with patch('fxbex.portal.offer_install',install),patch('fxbex.portal.runtime_python',return_value=__import__('sys').executable):
+            self.ready(manager)
+        # declined or unsafe installs keep the original diagnostic
+        Missing.installed=False
+        other=ModelManager([{'id':'owner/a@v1','name':'a'}],service_factory=Missing,resolve=lambda value:'/tmp/a.fxbx');self.addCleanup(other.close)
+        with patch('fxbex.portal.offer_install',return_value=False),patch('fxbex.portal.runtime_python',return_value=__import__('sys').executable):
+            other.start('owner/a@v1');other.thread.result(timeout=3)
+        self.assertEqual(other.snapshot()['phase'],'error');self.assertEqual(other.snapshot()['diagnostic']['code'],'sdk_packages_missing')
+
     def test_switch_unloads_only_owned_worker(self):
         manager=self.make();self.ready(manager);old=manager.service;self.ready(manager,'owner/b@v1')
         self.assertTrue(old.stopped);self.assertEqual(manager.current,'owner/b@v1')
@@ -81,6 +100,8 @@ class PortalTests(TestCase):
         self.addCleanup(t.join,3);self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
         base=f'http://127.0.0.1:{server.server_port}'
         with urlopen(base+'/') as response:self.assertIn(b'manager/serve',response.read())
+        with self.assertRaises(HTTPError) as early:urlopen(Request(base+'/v1/images/generations',json.dumps({'prompt':'x'}).encode(),{'Content-Type':'application/json'}))
+        self.assertEqual(early.exception.code,400);self.assertIn('먼저 서빙',early.exception.read().decode())
         body=json.dumps({'model':'owner/a@v1'}).encode()
         with self.assertRaises(HTTPError) as denied:urlopen(Request(base+'/manager/serve',body,{'Origin':'https://evil.test','X-FXBX-Demo':'1'}))
         self.assertEqual(denied.exception.code,403)
