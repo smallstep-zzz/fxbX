@@ -25,7 +25,7 @@ class OutputAliasTests(TestCase):
         model=ExecutionFXB.__new__(ExecutionFXB)
         model._lock=RLock();model.stack=object();model.failed=False;model.programs={'k':object()}
         model.torch=SimpleNamespace(no_grad=nullcontext)
-        model._requests=[];model._default_ready=True;model._sync=lambda:None
+        model._requests=[];model._default_ready=True;model._sync=lambda:None;model.metadata_only=False
         model._admit_requests=lambda *args,**kwargs:{}
         recipe={'inputs':[],'outputs':['y'],'state_updates':{},
                 'steps':[{'inputs':[] if kind=='zero_input' else ['x'],'outputs':['y']}]}

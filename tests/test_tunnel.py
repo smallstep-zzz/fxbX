@@ -22,7 +22,9 @@ class TunnelTests(unittest.TestCase):
             call.assert_not_called();self.assertIn('ssh -N',output.call_args.args[0])
 
     def test_cli_no_sdk(self):
+        from contextlib import ExitStack
         from fxbex.cli import _main
         with patch('fxbex.tunnel.launch',return_value=0) as run:
-            self.assertEqual(_main(['tunnel','npu','--local-port','18000','--print-only']),0)
+            with ExitStack() as resources:
+                self.assertEqual(_main(['tunnel','npu','--local-port','18000','--print-only'],resources),0)
             run.assert_called_once_with('npu',18000,8000,print_only=True)
