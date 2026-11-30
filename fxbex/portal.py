@@ -99,7 +99,7 @@ class ModelManager:
         # Linux parent-death signals bind to the spawning thread; keep it alive.
         self.executor=ThreadPoolExecutor(max_workers=1,thread_name_prefix='fxbx-model-manager')
         self.lock=threading.RLock();self.service=None;self.current=None;self.thread=None;self.switching=False;self.busy=0
-        self.closing=False;self.phase='idle';self.error='';self.started=None;self.config=None;self.default_loras=loras or []
+        self.port=None;self.closing=False;self.phase='idle';self.error='';self.started=None;self.config=None;self.default_loras=loras or []
         self.pending = None
         self.failure = None
         self.initial=None
@@ -187,7 +187,7 @@ class ModelManager:
                 return
             stage = 'load'
             self._load(service, identifier, loras)
-            print('NPU package ready: '+identifier,flush=True)
+            print(f'NPU 준비 완료: {identifier} · 호출 주소 http://127.0.0.1:{self.port}/v1 (이미지 /v1/images/generations, 채팅 /v1/chat/completions, 예측 /predict)' if self.port else 'NPU package ready: '+identifier,flush=True)
         except Exception as exc:
             detail = {**describe_error(exc), 'stage':stage, 'model':identifier}
             if stage == 'load' and getattr(service, 'log_path', None):
@@ -317,12 +317,14 @@ class ModelManager:
 def handler(manager,port):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
-        def send_bytes(self,code,data,mime,*,embedded=False):
-            self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)))
+        def send_bytes(self,code,data,mime,*,embedded=False,headers=()):
+            self.send_response(code);self.send_header('Content-Type',mime)
+            for name,value in headers:self.send_header(name,value)
+            self.send_header('Content-Length',str(len(data)))
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
             self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
-        def send(self,code,value):self.send_bytes(code,json.dumps(value,ensure_ascii=False).encode(),'application/json')
+        def send(self,code,value,headers=()):self.send_bytes(code,json.dumps(value,ensure_ascii=False).encode(),'application/json',headers=headers)
         def do_GET(self):
             try:
                 if self.path=='/':self.send_bytes(200,Path(__file__).with_name('portal.html').read_bytes(),'text/html; charset=utf-8')
@@ -347,6 +349,8 @@ def handler(manager,port):
                 browser=self.path.startswith(('/manager/','/demo/'))
                 if browser and (host.partition(':')[0] not in ('127.0.0.1','localhost') or self.headers.get('Origin','http://'+host)!='http://'+host or self.headers.get('X-FXBX-Demo')!='1'):
                     self.send(403,{'error':{'message':'Local browser requests only'}});return
+                if self.path in ('/predict','/v1/chat/completions','/v1/images/generations') and manager.phase in ('switching','loading'):
+                    self.send(503,{'error':{'message':'모델을 불러오는 중입니다. 준비되면 서버를 실행한 터미널에 호출 주소가 표시됩니다.','type':'model_loading'}},headers=(('Retry-After','5'),));return
                 size=int(self.headers.get('Content-Length','0'));limit=max(65536,getattr(manager.service,'context_limit',512)*32)
                 if not 0<size<=limit:raise ValueError('Request exceeds transport limit')
                 data=json.loads(self.rfile.read(size))
@@ -384,7 +388,8 @@ def launch(port=8000,*,initial=None,loras=None,load_options=None):
         models=[]
     manager=ModelManager(models,initial=initial,loras=loras,load_options=load_options)
     with ThreadingHTTPServer(('127.0.0.1',port),handler(manager,port)) as server:
-        print(f'fxbX 모델 서빙: http://127.0.0.1:{server.server_port}/ (Ctrl-C로 종료)',flush=True)
+        manager.port=server.server_port
+        print(f'fxbX 웹 콘솔: http://127.0.0.1:{server.server_port}/ (모델 준비가 끝나면 호출 주소를 안내합니다 · Ctrl-C로 종료)',flush=True)
         if manager.initial:manager.start(manager.initial,manager.default_loras)
         try:server.serve_forever()
         except KeyboardInterrupt:pass

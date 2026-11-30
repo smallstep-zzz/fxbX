@@ -100,6 +100,11 @@ class PortalTests(TestCase):
         self.addCleanup(t.join,3);self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
         base=f'http://127.0.0.1:{server.server_port}'
         with urlopen(base+'/') as response:self.assertIn(b'manager/serve',response.read())
+        manager.phase='loading'
+        for path in ('/v1/images/generations','/predict','/v1/chat/completions'):
+            with self.assertRaises(HTTPError) as busy:urlopen(Request(base+path,b'{}',{'Content-Type':'application/json'}))
+            self.assertEqual(busy.exception.code,503);self.assertEqual(busy.exception.headers['Retry-After'],'5')
+        manager.phase='idle'
         with self.assertRaises(HTTPError) as early:urlopen(Request(base+'/v1/images/generations',json.dumps({'prompt':'x'}).encode(),{'Content-Type':'application/json'}))
         self.assertEqual(early.exception.code,400);self.assertIn('먼저 서빙',early.exception.read().decode())
         body=json.dumps({'model':'owner/a@v1'}).encode()
