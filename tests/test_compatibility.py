@@ -55,3 +55,21 @@ class MergedSidecarSDK(unittest.TestCase):
 
     def test_furiosa_torch_must_match_exactly(self):
         self.assertFalse(self.check({'furiosa-torch': '2026.4.1'}, {'furiosa-torch': '2026.4.0'}))
+
+
+class ReplayPlatform(unittest.TestCase):
+    """The Runnable replay check accepts a newer glibc of the same major, nothing else."""
+    def differs(self, recorded, current):
+        from fxbex.replay import _differences, _runtime_identity
+        return _differences(_runtime_identity({'platform': recorded}), _runtime_identity({'platform': current}))
+
+    def test_newer_glibc_is_accepted(self):
+        self.assertEqual(self.differs('Linux-6.8.0-1-x86_64-with-glibc2.35', 'Linux-6.8.0-9-x86_64-with-glibc2.39'), [])
+
+    def test_older_glibc_is_rejected(self):
+        self.assertEqual(self.differs('Linux-6.8.0-1-x86_64-with-glibc2.39', 'Linux-6.8.0-1-x86_64-with-glibc2.35'), ['platform'])
+
+    def test_other_major_kernel_or_arch_is_rejected(self):
+        self.assertEqual(self.differs('Linux-6.8.0-1-x86_64-with-glibc2.35', 'Linux-6.8.0-1-x86_64-with-glibc3.0'), ['platform'])
+        self.assertEqual(self.differs('Linux-6.8.0-1-x86_64-with-glibc2.35', 'Linux-6.9.0-1-x86_64-with-glibc2.39'), ['platform'])
+        self.assertEqual(self.differs('Linux-6.8.0-1-x86_64-with-glibc2.35', 'Linux-6.8.0-1-aarch64-with-glibc2.39'), ['platform'])

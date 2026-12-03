@@ -63,6 +63,18 @@ def _runtime_identity(compatibility):
     return identity
 
 
+def _differences(expected, actual):
+    """Keys whose runtime identity differs. A newer glibc of the same major runs code built against an older one."""
+    def same(key):
+        a, b = expected.get(key), actual.get(key)
+        if key == 'platform' and isinstance(a, tuple) and isinstance(b, tuple):
+            ga, gb = (re.fullmatch(r'glibc(\d+)\.(\d+)', x) for x in (a[-1], b[-1]))
+            if ga and gb and a[:-1] == b[:-1] and ga[1] == gb[1]:
+                return int(ga[2]) <= int(gb[2])
+        return a == b
+    return sorted(key for key in expected.keys() | actual.keys() if not same(key))
+
+
 def _value(value, torch, *, tensor_data=False):
     if value is None or type(value) in (str, int, bool):
         return value
@@ -151,7 +163,7 @@ def replay(root, *, guard_native=True):
     if not isinstance(recorded, dict):
         raise ReplayError('Missing Runnable runtime compatibility metadata')
     expected, actual = _runtime_identity(recorded), _runtime_identity(compatibility)
-    different = sorted(key for key in expected.keys() | actual.keys() if expected.get(key) != actual.get(key))
+    different = _differences(expected, actual)
     if different:
         raise ReplayError('Runnable runtime compatibility mismatch: ' + ', '.join(different))
     records = {}
