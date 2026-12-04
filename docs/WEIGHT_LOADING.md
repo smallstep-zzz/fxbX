@@ -36,3 +36,21 @@ SDK pinning/staging is left to the SDK. We do not assume CUDA's pinning behavior
 Request inputs/outputs, recurrent state reset and LoRA parameter replacement keep
 their existing synchronous paths. They need separate workload evidence before
 changing their ordering or lifetimes.
+
+## Parallel read-ahead
+
+Reading the next tensors from a checkpoint on worker threads, while the current one is copied,
+shortens loading on storage that benefits from parallel reads. `read_threads` selects it:
+
+```python
+ExecutionFXB('model.fxbx', read_threads='auto')   # default
+ExecutionFXB('model.fxbx', read_threads=1)        # previous one-at-a-time order
+```
+
+`'auto'` uses 4 reader threads only when the kernel reports every checkpoint file as non-rotational
+storage (`/sys/dev/block/*/queue/rotational` is `0`); a rotational or unidentified disk stays at 1.
+`FXBX_READ_THREADS=N` overrides `'auto'`; an explicit argument overrides both. Queued reads are
+bounded to 512 MiB of estimated staging bytes (one read is always allowed). A worker clones its
+tensor so the read really happens on the worker, not later on the upload thread. Values are
+unchanged; `load_stats['read_threads']` records the count used. Measured on one server: see the pull request.
+

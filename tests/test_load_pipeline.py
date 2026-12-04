@@ -74,3 +74,72 @@ class PipelineTest(TestCase):
         window.upload=upload;window.synchronize=sync
         with self.assertRaises(RuntimeError),window:window.transfer(read,{},8)
         self.assertIsNotNone(window.current);self.assertIsNotNone(self.live[0]())
+
+
+import os, threading, time
+from unittest import mock
+from fxbex.load_pipeline import Readahead, resolve_read_threads
+
+
+class ReadaheadTest(TestCase):
+    def test_values_come_back_in_order_and_run_concurrently(self):
+        running, peak, lock = 0, 0, threading.Lock()
+        def read(i):
+            nonlocal running, peak
+            with lock:
+                running += 1; peak = max(peak, running)
+            time.sleep(0.02)
+            with lock:
+                running -= 1
+            return i
+        ahead = Readahead([(f'k{i}', lambda i=i: read(i), 1) for i in range(12)], threads=4, max_bytes=100)
+        try:
+            self.assertEqual([ahead.take(f'k{i}') for i in range(12)], list(range(12)))
+        finally:
+            ahead.close()
+        self.assertGreater(peak, 1)
+
+    def test_queued_bytes_stay_within_budget_but_one_large_read_still_runs(self):
+        sizes = [10, 10, 10, 500, 10]
+        ahead = Readahead([(f'k{i}', lambda i=i: i, n) for i, n in enumerate(sizes)], threads=4, max_bytes=25)
+        try:
+            for i in range(len(sizes)):
+                ahead._fill()
+                self.assertTrue(ahead.bytes <= 25 or len(ahead.futures) == 1)
+                self.assertEqual(ahead.take(f'k{i}'), i)
+        finally:
+            ahead.close()
+
+    def test_out_of_order_take_is_rejected(self):
+        ahead = Readahead([('a', lambda: 1, 1), ('b', lambda: 2, 1)], threads=2)
+        try:
+            with self.assertRaises(KeyError):
+                ahead.take('b')
+        finally:
+            ahead.close()
+
+    def test_read_error_surfaces_and_close_does_not_hang(self):
+        def boom():
+            raise ValueError('bad tensor')
+        ahead = Readahead([('a', boom, 1), ('b', lambda: 2, 1)], threads=2)
+        try:
+            with self.assertRaisesRegex(ValueError, 'bad tensor'):
+                ahead.take('a')
+        finally:
+            ahead.close()
+
+
+class ResolveReadThreadsTest(TestCase):
+    def test_explicit_value_wins_over_env(self):
+        with mock.patch.dict(os.environ, {'FXBX_READ_THREADS': '8'}):
+            self.assertEqual(resolve_read_threads(2, ['/x']), 2)
+
+    def test_env_applies_to_auto(self):
+        with mock.patch.dict(os.environ, {'FXBX_READ_THREADS': '3'}):
+            self.assertEqual(resolve_read_threads('auto', ['/x']), 3)
+
+    def test_unknown_or_rotational_storage_stays_sequential(self):
+        with mock.patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('FXBX_READ_THREADS', None)
+            self.assertEqual(resolve_read_threads('auto', ['/definitely/missing']), 1)
+            self.assertEqual(resolve_read_threads('auto', []), 1)

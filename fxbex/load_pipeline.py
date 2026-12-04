@@ -1,6 +1,74 @@
 """Bounded host staging for SDK-owned, event-fenced weight transfers."""
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
+import os
+from pathlib import Path
 from time import perf_counter
+
+AUTO_READ_THREADS = 4
+
+
+def resolve_read_threads(value, paths):
+    """Reader thread count: an explicit int, else $FXBX_READ_THREADS, else 'auto'.
+
+    'auto' reads in parallel only when every file sits on storage the kernel reports as
+    non-rotational; a disk that is rotational or unknown keeps the one-at-a-time order.
+    """
+    if value == 'auto' and os.environ.get('FXBX_READ_THREADS'):
+        value = os.environ['FXBX_READ_THREADS']
+        value = value if value == 'auto' else int(value)
+    if value != 'auto':
+        return value
+    try:
+        for path in paths:
+            st = os.stat(path)
+            node = Path(f'/sys/dev/block/{os.major(st.st_dev)}:{os.minor(st.st_dev)}').resolve()
+            flag = next((d / 'queue' / 'rotational' for d in (node, node.parent) if (d / 'queue' / 'rotational').exists()), None)
+            if flag is None or flag.read_text().strip() != '0':
+                return 1
+    except OSError:
+        return 1
+    return AUTO_READ_THREADS if paths else 1
+
+
+class Readahead:
+    """Runs upcoming reads on worker threads, in the order the upload window will ask for them.
+
+    ``items`` is a list of ``(key, read, estimated_bytes)``. At most ``threads * 2`` reads are queued
+    or running and their estimated bytes stay within ``max_bytes`` (one read is always allowed, so a
+    tensor larger than the budget still loads, alone). ``take(key)`` must be called in list order.
+    """
+    def __init__(self, items, *, threads, max_bytes=512*1024**2):
+        self.items, self.threads, self.max_bytes = list(items), threads, max_bytes
+        self.pool = ThreadPoolExecutor(threads, thread_name_prefix='fxbx-read')
+        self.futures, self.submitted, self.taken, self.bytes = {}, 0, 0, 0
+
+    def _fill(self):
+        while self.submitted < len(self.items) and len(self.futures) < self.threads * 2:
+            key, read, size = self.items[self.submitted]
+            if self.futures and self.bytes + size > self.max_bytes:
+                break
+            self.futures[key] = (self.pool.submit(read), size)
+            self.bytes += size
+            self.submitted += 1
+
+    def take(self, key):
+        if self.taken >= len(self.items) or self.items[self.taken][0] != key:
+            raise KeyError(f'readahead consumed out of order: {key}')
+        self.taken += 1
+        self._fill()
+        future, size = self.futures.pop(key)
+        self.bytes -= size
+        try:
+            return future.result()
+        finally:
+            self._fill()
+
+    def close(self):
+        for future, _ in self.futures.values():
+            future.cancel()
+        self.pool.shutdown(wait=True)
+        self.futures.clear()
 
 
 class WeightTransfers:
