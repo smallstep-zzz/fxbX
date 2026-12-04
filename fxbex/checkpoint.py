@@ -5,6 +5,7 @@ API; no Rust memory ABI, model implementation, dtype conversion or quantization.
 """
 from collections.abc import Mapping
 import json
+import threading
 from pathlib import Path
 
 
@@ -27,6 +28,7 @@ class SafeTensorWeights(Mapping):
     """
     def __init__(self, path, *, names=None, extra=None):
         from safetensors import safe_open
+        self._count_lock = threading.Lock()
         path = Path(path).absolute()
         indexed = None
         self._torch = None
@@ -100,6 +102,10 @@ class SafeTensorWeights(Mapping):
         self._casts = {}; self._slices = {}
         self.extra = dict(extra or {})
 
+    def paths(self):
+        """The checkpoint files behind this object."""
+        return sorted(self._identities)
+
     @staticmethod
     def _identity(path):
         s = path.stat()
@@ -161,7 +167,8 @@ class SafeTensorWeights(Mapping):
         else:
             with safe_open(str(file), framework='pt', device='cpu') as reader:
                 tensor = reader.get_tensor(name)
-        self.loaded_tensors += 1
+        with self._count_lock:
+            self.loaded_tensors += 1
         if target in self._slices:
             start, stop = self._slices[target]
             tensor = tensor[start:stop].contiguous()

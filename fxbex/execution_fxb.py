@@ -403,12 +403,13 @@ class ExecutionFXB:
     supports_complex_views=True
     supports_packed_int64_words=True
     supports_index64_views=True
-    def __init__(self,path,*,weights=None,device='furiosa:0',max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2,qualification=None):
+    def __init__(self,path,*,weights=None,device='furiosa:0',max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2,read_threads='auto',qualification=None):
         if device!='furiosa:0':raise ExecutionPlanError('Only furiosa:0 is qualified')
         self._qualification_path=qualification;self.qualification=None
         if type(max_request_states)!=int or max_request_states<1:raise ExecutionPlanError('max_request_states must be a positive integer')
         if type(load_buffers) is not int or load_buffers not in (1,2):raise ExecutionPlanError('load_buffers must be 1 or 2')
         if type(load_buffer_bytes) is not int or load_buffer_bytes<1:raise ExecutionPlanError('load_buffer_bytes must be positive')
+        if read_threads!='auto' and (type(read_threads) is not int or not 1<=read_threads<=16):raise ExecutionPlanError("read_threads must be 'auto' or 1..16")
         from .checkpoint import SafeTensorWeights
         self.path=Path(path);self.plan=read_execution_plan(path)
         from .output_boundaries import is_metadata_only
@@ -422,7 +423,7 @@ class ExecutionFXB:
             weights=SafeTensorWeights(original_checkpoint(source),names=names,
                                       extra=_package_tensors(self.path,source,{s['target'] for s in external if s.get('package_tensor')}))
         self.weights=weights if isinstance(weights,SafeTensorWeights) else dict(weights or {})
-        self.load_buffers=load_buffers;self.load_buffer_bytes=load_buffer_bytes;self.load_stats={};self._weight_transfers=None
+        self.load_buffers=load_buffers;self.load_buffer_bytes=load_buffer_bytes;self.read_threads=read_threads;self.load_stats={};self._weight_transfers=None
         self.device=device;self.pruned=set();self.programs={};self.resident={};self.states={};self.stack=None;self.failed=False
         self.memory=_memory_gate(self.plan)
         self._memory_modes={'cpu':self.memory}
@@ -542,22 +543,30 @@ class ExecutionFXB:
                                synchronize=self._sync,record=event_record,
                                slots=self.load_buffers,max_bytes=self.load_buffer_bytes)
         self._weight_transfers=window
-        uploaded={}
-        with window:
-            for name,spec in self.plan['tensors'].items():
-                if spec['kind'] not in ('parameter','buffer'):continue
-                target=spec['target']
-                if target in uploaded:
-                    self.resident[name]=self.resident[uploaded[target]];continue
-                def read(target=target,spec=spec):
-                    value=_from_checkpoint(self.weights[target],spec,torch)
-                    if not _tensor_matches(value,spec,torch) or value.requires_grad:
-                        raise ExecutionPlanError('External tensor changed after admission: '+target)
-                    return value
-                size=self.weights.staging_bytes(target,spec) if streaming else tensor_bytes(spec)
-                self.resident[name]=window.transfer(read,spec,size)
-                uploaded[target]=name
-        self.load_stats=dict(window.stats)
+        def read(target,spec):
+            value=_from_checkpoint(self.weights[target],spec,torch)
+            if not _tensor_matches(value,spec,torch) or value.requires_grad:
+                raise ExecutionPlanError('External tensor changed after admission: '+target)
+            return value
+        jobs,first,aliases=[],{},[]
+        for name,spec in self.plan['tensors'].items():
+            if spec['kind'] not in ('parameter','buffer'):continue
+            target=spec['target']
+            if target in first:aliases.append((name,first[target]));continue
+            first[target]=name
+            jobs.append((name,target,spec,self.weights.staging_bytes(target,spec) if streaming else tensor_bytes(spec)))
+        from .load_pipeline import Readahead,resolve_read_threads
+        threads=resolve_read_threads(self.read_threads,self.weights.paths()) if streaming else 1
+        # A worker's tensor can be a lazy mapping of the file; clone() makes the worker do the actual read.
+        ahead=Readahead([(t,lambda t=t,s=s:read(t,s).clone(),b) for _,t,s,b in jobs],threads=threads) if threads>1 else None
+        try:
+            with window:
+                for name,target,spec,size in jobs:
+                    self.resident[name]=window.transfer((lambda target=target:ahead.take(target)) if ahead else (lambda target=target,spec=spec:read(target,spec)),spec,size)
+        finally:
+            if ahead:ahead.close()
+        for name,source in aliases:self.resident[name]=self.resident[source]
+        self.load_stats=dict(window.stats,read_threads=threads)
         self._weight_transfers=None
         self._sync();self.states={};self._default_ready=False;self.failed=False
         self._build_sequences()
