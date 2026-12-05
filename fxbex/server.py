@@ -9,10 +9,17 @@ from .openai_images import generate as generate_images
 from .diagnostics import describe_error
 
 
+def context_capacity(session,default=512):
+    """Adapter runtime capacity, else the package's declared context.max_tokens, else the legacy default."""
+    capacity=getattr(getattr(session.adapter,'runtime',None),'capacity',None)
+    if type(capacity) is not int or capacity<1:
+        capacity=((getattr(session,'manifest',None) or {}).get('context') or {}).get('max_tokens')
+    return capacity if type(capacity) is int and capacity>=1 else default
+
+
 def serve(session,port,*,invoke=None):
     invoke = invoke or (lambda callback: callback())
-    capacity=getattr(getattr(session.adapter,'runtime',None),'capacity',512)
-    if type(capacity) is not int or capacity<1:capacity=512
+    capacity=context_capacity(session)
     body_limit=max(65536,capacity*32)
     demo = WebDemo(session)
     class Handler(BaseHTTPRequestHandler):
