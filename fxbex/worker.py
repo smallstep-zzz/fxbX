@@ -34,12 +34,13 @@ def main():
                         try:
                             from .lora import selection
                             from .web_demo import WebDemo
+                            from .server import context_capacity
                             candidate.default_loras=selection(request.get('loras',[]),candidate.lora_catalog())
                             demo=WebDemo(candidate)
                         except BaseException:
                             candidate.__exit__(*sys.exc_info());raise
                         session=candidate
-                        result={'ok':True,'metrics':getattr(session.adapter,'acceptance',{}),'report_dir':str(session.report_dir),'context_limit':getattr(getattr(session.adapter,'runtime',None),'capacity',512),'memory':session.memory,'web_config':demo.config}
+                        result={'ok':True,'metrics':getattr(session.adapter,'acceptance',{}),'report_dir':str(session.report_dir),'context_limit':context_capacity(session),'memory':session.memory,'web_config':demo.config}
                     elif request['action']=='web':
                         if not session:raise RuntimeError('Load package first')
                         operation=request.get('operation');payload=request.get('payload')
