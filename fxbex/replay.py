@@ -117,6 +117,24 @@ def _value(value, torch, *, tensor_data=False):
     raise ReplayError(f'Unsupported key value: {type(value).__module__}.{type(value).__qualname__}')
 
 
+def _canonical(value):
+    """Zero the stride of size-1 axes: it never addresses memory, but export/reload may disagree on it."""
+    if isinstance(value, list):
+        return [_canonical(x) for x in value]
+    if not isinstance(value, dict):
+        return value
+    result = {k: _canonical(v) for k, v in value.items()}
+    tensor = result.get('tensor')
+    if isinstance(tensor, dict) and isinstance(tensor.get('shape'), list) and isinstance(tensor.get('stride'), list) \
+            and len(tensor['shape']) == len(tensor['stride']):
+        tensor['stride'] = [0 if size == 1 else step for size, step in zip(tensor['shape'], tensor['stride'])]
+    return result
+
+
+def _canonical_key(args):
+    return _hash(_json(_canonical(args)).encode())
+
+
 def _request(ep, config, task_name, torch):
     if config is not None:
         if not type(config).__module__.startswith('furiosa.'):
@@ -174,6 +192,9 @@ def replay(root, *, guard_native=True):
         if record['path'] != f'edfs/{key}.runnable':
             raise ReplayError('Invalid runnable path')
         records[key] = record
+    canonical = {}
+    for key, record in records.items():
+        canonical.setdefault(_canonical_key(record['args']), []).append(key)
     original = compiler.compile
     stats = ReplayStats()
 
@@ -182,7 +203,12 @@ def replay(root, *, guard_native=True):
         args = _request(ep, effective_config, task_name, torch)
         key = _hash(_json(args).encode())
         if key not in records:
-            raise ReplayError(f'No recorded runnable for request {key}; compilation is forbidden')
+            # Old bundles keep their keys; match on stride-normalized args only when the exact key is absent.
+            matches = canonical.get(_canonical_key(args), [])
+            if len(matches) != 1:
+                raise ReplayError(f'No recorded runnable for request {key}; compilation is forbidden'
+                                  + ('' if not matches else ' (ambiguous size-1 stride match)'))
+            key = matches[0]
         record = records[key]
         path = root / record['path']
         if path.resolve().parent != (root / 'edfs').resolve() or path.is_symlink():
