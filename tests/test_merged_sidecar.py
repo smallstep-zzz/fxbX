@@ -124,5 +124,14 @@ class Pruning(unittest.TestCase):
         self.assertNotIn('k1', prunable_kernels(p, manifest(p, [dict(g) for g in GROUPS])))
 
 
+class FoldExpansion(unittest.TestCase):
+    def test_dequant_that_would_double_resident_bytes_is_not_folded(self):
+        from fxbex.execution_fxb import _fold_expands
+        spec = lambda dtype, shape: {'dtype': dtype, 'shape': shape, 'kind': 'parameter'}
+        specs = {'q': spec('int8', [4, 8]), 's': spec('bfloat16', [4, 1]), 'w': spec('bfloat16', [4, 8]), 'y': spec('bfloat16', [4, 1])}
+        self.assertTrue(_fold_expands({'inputs': ['q', 's'], 'outputs': ['w']}, specs))      # 32+8 bytes in, 64 out
+        self.assertFalse(_fold_expands({'inputs': ['w'], 'outputs': ['y']}, specs))          # reduction folds as before
+
+
 if __name__ == '__main__':
     unittest.main()
