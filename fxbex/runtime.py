@@ -217,6 +217,9 @@ class Session:
 
     def chat(self, messages, max_new_tokens=32):
         if not hasattr(self.adapter, 'chat'): raise ValueError('Package does not provide chat')
+        # CPU-only input check before dispatch, as in predict: a rejected request must not fail the session.
+        validate=getattr(self.adapter,'validate_chat_inputs',None)
+        if callable(validate):validate(messages, max_new_tokens)
         return self._call('chat', lambda: self.adapter.chat(messages, max_new_tokens))
 
     def generate(self, prompt, max_tokens, on_token=None):

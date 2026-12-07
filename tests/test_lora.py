@@ -66,3 +66,12 @@ class LoraTest(TestCase):
         self.assertFalse(s.failed);self.assertFalse(applied)
         del s.adapter.validate_predict_inputs
         self.assertEqual(s.predict({'prompt':'valid'})['applied_loras'],[])
+
+    def test_chat_preflight_rejects_without_poisoning(self):
+        s=self.session();calls=[];s.adapter.chat=lambda messages,limit:calls.append(limit) or {'text':'ok'}
+        def reject(messages,limit):
+            if limit>8:raise ValueError('Prompt exceeds context')
+        s.adapter.validate_chat_inputs=reject
+        with self.assertRaisesRegex(ValueError,'context'):s.chat([{'role':'user','content':'x'}],9)
+        self.assertFalse(s.failed);self.assertFalse(calls)
+        self.assertEqual(s.chat([{'role':'user','content':'x'}],8)['text'],'ok')
