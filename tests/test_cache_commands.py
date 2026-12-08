@@ -6,6 +6,8 @@ from fxbex.cli import main
 from fxbex.hub import resolve_package
 
 class CacheCommands(unittest.TestCase):
+ def setUp(self):
+  p=patch('sys.stdin.isatty',return_value=False);p.start();self.addCleanup(p.stop)
  def test_cleanup_requires_confirmation_and_preserves_external_files(self):
   with tempfile.TemporaryDirectory() as d,patch('fxbex.settings.cache_root',return_value=Path(d)/'cache'):
    outside=Path(d)/'user.fxbex';outside.write_bytes(b'keep')
@@ -28,7 +30,7 @@ class CacheListRemove(unittest.TestCase):
  def setUp(self):
   self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);d=Path(self.tmp.name)
   self.root=d/'cache/models';self.hub=d/'hf/hub'
-  for p in (patch('fxbex.settings.cache_root',return_value=d/'cache'),patch('fxbex.cache.hf_hub_cache',return_value=self.hub),
+  for p in (patch('sys.stdin.isatty',return_value=False),patch('fxbex.settings.cache_root',return_value=d/'cache'),patch('fxbex.cache.hf_hub_cache',return_value=self.hub),
             patch('fxbex.cache._catalog_release',return_value=None)):
    p.start();self.addCleanup(p.stop)
  def hf(self,repo,rev,name,data):
@@ -69,3 +71,21 @@ class CacheListRemove(unittest.TestCase):
   self.assertFalse(f1.exists());self.assertFalse(snap1.exists() or snap1.is_symlink());self.assertFalse(blob1.exists())
   self.assertFalse(only_blob.exists());self.assertTrue(shared_blob.exists() and shared.exists());self.assertTrue(f2.exists())
   with redirect_stdout(io.StringIO()):self.assertNotEqual(main(['cache','remove','Nope','--yes']),0)
+
+ def test_remove_asks_y_or_n_on_a_terminal(self):
+  self.hf('org/orig','b'*40,'s1.safetensors',b'x'*50)
+  f1,_,_=self.model('Org','M1','v1',['s1.safetensors'])
+  from contextlib import redirect_stdout
+  with patch('sys.stdin.isatty',return_value=True),redirect_stdout(io.StringIO()) as out:
+   with patch('builtins.input',return_value='') as ask:self.assertEqual(main(['cache','remove','M1']),1)
+   self.assertIn('[y/N]',ask.call_args[0][0]);self.assertTrue(f1.exists())
+   with patch('builtins.input',return_value='y'):self.assertEqual(main(['cache','remove','M1']),0)
+  self.assertFalse(f1.exists());self.assertIn('Removed Org/M1@v1',out.getvalue())
+ def test_clear_asks_on_a_terminal(self):
+  f1,_,_=self.model('Org','M1','v1',[])
+  from contextlib import redirect_stdout
+  with patch('sys.stdin.isatty',return_value=True),redirect_stdout(io.StringIO()):
+   with patch('builtins.input',return_value='n'):self.assertEqual(main(['cache','clear']),1)
+   self.assertTrue(f1.exists())
+   with patch('builtins.input',return_value='yes'):self.assertEqual(main(['cache','clear']),0)
+  self.assertFalse(f1.exists())

@@ -19,11 +19,11 @@ fxbx --help
 fxbx doctor
 fxbx fetch MODEL --refresh
 fxbx cache list
-fxbx cache remove MODEL@VERSION --yes
-fxbx cache clear --yes
+fxbx cache remove MODEL@VERSION
+fxbx cache clear
 ```
 
-`fxbx cache list`는 받은 모델을 표로 보여 줍니다. PACKAGE는 패키지와 부속 파일, ORIGINAL은 패키지가 첫 실행에 받는 원본 체크포인트 파일(HF 캐시)이고, 하드링크로 같은 파일은 한 번만 셉니다. `--json`은 기계용 출력입니다. `fxbx cache remove`는 모델 하나를 지우며 HF 캐시의 패키지와, 다른 받은 모델이 쓰지 않는 원본 파일도 함께 지웁니다(`--keep-originals`로 원본 유지). `--yes` 없이는 지울 목록만 보여 줍니다. `fxbx cache clear`는 fxbX 캐시의 모델 파일만 모두 지웁니다. 다운로드한 파일을 실행할 때는 신뢰할 수 있는 배포자의 모델만 사용하세요. 일부 패키지에는 로드할 때 실행하는 Python 어댑터가 포함됩니다.
+`fxbx cache list`는 받은 모델을 표로 보여 줍니다. PACKAGE는 패키지와 부속 파일, ORIGINAL은 패키지가 첫 실행에 받는 원본 체크포인트 파일(HF 캐시)이고, 하드링크로 같은 파일은 한 번만 셉니다. `--json`은 기계용 출력입니다. `fxbx cache remove`는 모델 하나를 지우며 HF 캐시의 패키지와, 다른 받은 모델이 쓰지 않는 원본 파일도 함께 지웁니다(`--keep-originals`로 원본 유지). 지울 목록을 보여 주고 `[y/N]`으로 확인을 받으며, `--yes`를 붙이면 묻지 않고 지웁니다(스크립트용). 물을 터미널이 없는데 `--yes`도 없으면 지우지 않습니다. `fxbx cache clear`는 fxbX 캐시의 모델 파일만 모두 지웁니다. 다운로드한 파일을 실행할 때는 신뢰할 수 있는 배포자의 모델만 사용하세요. 일부 패키지에는 로드할 때 실행하는 Python 어댑터가 포함됩니다.
 
 ## 로컬 모델 확인과 실행
 
