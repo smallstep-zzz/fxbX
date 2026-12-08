@@ -203,7 +203,7 @@ Run precompiled packages from a file or the model catalog.""")
     p=sub.add_parser('cache', help='List downloaded models with their disk use, or remove them')
     p.add_argument('operation', choices=['list','remove','clear'])
     p.add_argument('model', nargs='?', help='remove: MODEL or MODEL@VERSION as cache list shows it')
-    p.add_argument('--yes', action='store_true', help='Confirm deletion')
+    p.add_argument('--yes', action='store_true', help='Delete without asking')
     p.add_argument('--keep-originals', action='store_true', help='remove: keep original checkpoint files in the HF cache')
     p.add_argument('--json', action='store_true', help='list: machine-readable output')
     p=sub.add_parser('tunnel',help='Connect your browser computer to a remote serving port over SSH')
@@ -230,10 +230,14 @@ Run precompiled packages from a file or the model catalog.""")
         files=sorted(p for suffix in PACKAGE_SUFFIXES for p in root.rglob('*'+suffix)) if root.exists() else []
         from . import cache
         if args.operation=='remove':
-            if not args.model:raise ValueError('Name the model: fxbx cache remove MODEL[@VERSION] --yes')
+            if not args.model:raise ValueError('Name the model: fxbx cache remove MODEL[@VERSION]')
             return cache.remove(args.model,yes=args.yes,keep_originals=args.keep_originals,root=root)
         if args.operation=='clear':
-            if not args.yes:raise ValueError('Use cache clear --yes to delete FXBEX-managed downloads')
+            if files:
+                _, _, rows = cache.scan(root)
+                print(f'{len(rows)} downloaded models in {root} (fxbx cache list shows them; the HF cache is kept)')
+                if not cache.confirm('Remove all of them?', args.yes):
+                    return 1
             import shutil
             if root.is_symlink():raise ValueError('Refusing to clear a symlinked cache root')
             if root.exists():shutil.rmtree(root)

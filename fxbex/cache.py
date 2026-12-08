@@ -167,7 +167,7 @@ def table(root, hub, rows):
     lines += [fmt(head), *map(fmt, body), '', fmt(foot), '',
               'PACKAGE: the package and its sidecars (shared with the HF cache when linked). '
               'ORIGINAL: original checkpoint files the package downloads on first run.',
-              'Remove one model: fxbx cache remove MODEL[@VERSION] --yes']
+              'Remove one model: fxbx cache remove MODEL[@VERSION]']
     return '\n'.join(lines)
 
 
@@ -191,21 +191,46 @@ def _drop_snapshot(path, hub):
         blob.unlink(missing_ok=True)
 
 
-def remove(query, *, yes=False, keep_originals=False, root=None, hub=None, out=sys.stdout):
+def confirm(question, yes=False, out=None):
+    """--yes, else a y/N question on a terminal; without a terminal nothing is deleted."""
+    out = out or sys.stdout
+    if yes:
+        return True
+    if not sys.stdin.isatty():
+        print('Nothing was deleted: no terminal to confirm on. Add --yes to delete.', file=out)
+        return False
+    try:
+        answer = input(question+' [y/N] ')
+    except EOFError:
+        answer = ''
+    if answer.strip().lower() in ('y', 'yes'):
+        return True
+    print('Nothing was deleted.', file=out)
+    return False
+
+
+def remove(query, *, yes=False, keep_originals=False, root=None, hub=None, out=None):
+    out = out or sys.stdout
     root, hub, rows = scan(root, hub)
     chosen = [r for r in rows if _matches(r, query)]
     if not chosen:
         raise ValueError(f'No downloaded model matches {query}; see fxbx cache list')
     kept = [r for r in rows if r not in chosen]
     shared = {o['path'] for r in kept for o in r['originals']} | {p for r in kept for p in r['hf_package']}
+    plan, total = [], 0
     for r in chosen:
         originals = [] if keep_originals else [o['path'] for o in r['originals'] if o['path'] not in shared]
         size = r['package_bytes'] + (0 if keep_originals else r['original_bytes'])
-        print(f"{'Removing' if yes else 'Would remove'} {r['model']}@{r['version']} ({human(size)}): {r['folder']}", file=out)
+        total += size
+        print(f"{r['model']}@{r['version']} ({human(size)})", file=out)
+        print('  '+r['folder'], file=out)
         for p in r['hf_package']+originals:
             print('  HF cache: '+p, file=out)
-        if not yes:
-            continue
+        plan.append((r, originals))
+    noun = f'{len(chosen)} models' if len(chosen) > 1 else 'this model'
+    if not confirm(f'Remove {noun} ({human(total)})?', yes, out):
+        return 1
+    for r, originals in plan:
         if Path(r['folder']).is_symlink():
             raise ValueError('Refusing to remove a symlinked model folder')
         shutil.rmtree(r['folder'])
@@ -215,7 +240,5 @@ def remove(query, *, yes=False, keep_originals=False, root=None, hub=None, out=s
         while parent != root and parent.is_dir() and not any(parent.iterdir()):
             parent.rmdir()
             parent = parent.parent
-    if not yes:
-        print('Nothing was deleted. Add --yes to delete.', file=out)
-        return 1
+        print(f"Removed {r['model']}@{r['version']}", file=out)
     return 0
