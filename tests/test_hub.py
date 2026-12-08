@@ -24,6 +24,16 @@ class Hub(unittest.TestCase):
     (Path('models/org/model/v1')/'model.fxbex').unlink()
     p.write_bytes(b'changed')
     with self.assertRaisesRegex(ValueError,'checksum'):resolve_package('org/model')
+ def test_download_is_hard_linked_not_copied_on_the_same_disk(self):
+  payload=Path('hf-blob');payload.write_bytes(b'fixture')
+  entry={'model':{'name':'M','source_repo':'org/M'},'release':{'version':'v1','artifact_url':'https://huggingface.co/org/r/resolve/'+'a'*40+'/m.fxbx','author_sha256':hashlib.sha256(b'fixture').hexdigest()}}
+  with patch('fxbex.hub.urlopen',side_effect=lambda *a,**k:io.BytesIO(json.dumps({'models':[entry]}).encode())),patch.dict(sys.modules,{'huggingface_hub':SimpleNamespace(hf_hub_download=lambda *a,**k:str(payload))}):
+   target=resolve_package('org/M@v1')
+   self.assertEqual(target.read_bytes(),b'fixture')
+   self.assertTrue(os.path.samefile(target,payload))
+   with patch('fxbex.hub.os.link',side_effect=OSError('cross-device')):
+    target.unlink();copied=resolve_package('org/M@v1')
+   self.assertEqual(copied.read_bytes(),b'fixture');self.assertFalse(os.path.samefile(copied,payload))
  def test_assets_are_explicit_and_confined(self):
   with tempfile.TemporaryDirectory() as d:
    root=Path(d);(root/'image.png').write_bytes(b'fixture')

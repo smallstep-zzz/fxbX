@@ -183,14 +183,19 @@ def resolve_package(value, *, refresh=False):
     destination.mkdir(parents=True,exist_ok=True)
     fd,temp=tempfile.mkstemp(prefix='.download-',dir=destination);os.close(fd)
     try:
-        from tqdm.auto import tqdm
-        with path.open('rb') as source,open(temp,'wb') as output,tqdm(total=path.stat().st_size,unit='B',unit_scale=True,desc='Saving model',file=sys.stderr) as bar:
-            for block in iter(lambda:source.read(1024*1024),b''):
-                output.write(block);bar.update(len(block))
+        try:
+            # Same disk: share the verified HF cache file instead of keeping a second full copy.
+            os.unlink(temp);os.link(path.resolve(),temp);linked=True
+        except OSError:
+            linked=False
+            from tqdm.auto import tqdm
+            with path.open('rb') as source,open(temp,'wb') as output,tqdm(total=path.stat().st_size,unit='B',unit_scale=True,desc='Saving model',file=sys.stderr) as bar:
+                for block in iter(lambda:source.read(1024*1024),b''):
+                    output.write(block);bar.update(len(block))
         os.replace(temp,target)
     finally:
         if os.path.exists(temp):os.unlink(temp)
-    print('Model saved: '+str(target.resolve()),file=sys.stderr,flush=True)
+    print(('Model linked to the Hugging Face cache (no second copy): ' if linked else 'Model saved: ')+str(target.resolve()),file=sys.stderr,flush=True)
     _fetch_merged(hf_hub_download,'/'.join(parts[:2]),'/'.join(parts[4:]),parts[3],target,refresh)
     _fetch_companions(hf_hub_download,'/'.join(parts[:2]),'/'.join(parts[4:]),parts[3],target,refresh)
     return target.resolve()
