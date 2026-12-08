@@ -200,9 +200,12 @@ Run precompiled packages from a file or the model catalog.""")
     p=sub.add_parser('fetch', help='Download a catalog release into the shared FXBEX cache')
     p.add_argument('package')
     p.add_argument('--refresh', action='store_true', help='Recheck catalog and force a fresh HF download')
-    p=sub.add_parser('cache', help='List or clear FXBEX-managed model downloads only')
-    p.add_argument('operation', choices=['list','clear'])
-    p.add_argument('--yes', action='store_true', help='Confirm deletion of managed model downloads')
+    p=sub.add_parser('cache', help='List downloaded models with their disk use, or remove them')
+    p.add_argument('operation', choices=['list','remove','clear'])
+    p.add_argument('model', nargs='?', help='remove: MODEL or MODEL@VERSION as cache list shows it')
+    p.add_argument('--yes', action='store_true', help='Confirm deletion')
+    p.add_argument('--keep-originals', action='store_true', help='remove: keep original checkpoint files in the HF cache')
+    p.add_argument('--json', action='store_true', help='list: machine-readable output')
     p=sub.add_parser('tunnel',help='Connect your browser computer to a remote serving port over SSH')
     p.add_argument('host',help='SSH alias or user@hostname; run this on your browser computer')
     p.add_argument('--local-port',type=int,default=8000)
@@ -225,12 +228,22 @@ Run precompiled packages from a file or the model catalog.""")
         from .settings import cache_root
         root=cache_root()/'models'
         files=sorted(p for suffix in PACKAGE_SUFFIXES for p in root.rglob('*'+suffix)) if root.exists() else []
+        from . import cache
+        if args.operation=='remove':
+            if not args.model:raise ValueError('Name the model: fxbx cache remove MODEL[@VERSION] --yes')
+            return cache.remove(args.model,yes=args.yes,keep_originals=args.keep_originals,root=root)
         if args.operation=='clear':
             if not args.yes:raise ValueError('Use cache clear --yes to delete FXBEX-managed downloads')
             import shutil
             if root.is_symlink():raise ValueError('Refusing to clear a symlinked cache root')
             if root.exists():shutil.rmtree(root)
-        print(json.dumps({'cache':str(root),'files':[str(p) for p in files],'cleared':args.operation=='clear'}))
+            print(json.dumps({'cache':str(root),'files':[str(p) for p in files],'cleared':True}))
+            return 0
+        _, hub, rows = cache.scan(root)
+        if args.json:
+            print(json.dumps({'cache':str(root),'hf_cache':str(hub),'files':[str(p) for p in files],'models':rows,'cleared':False}))
+        else:
+            print(cache.table(root, hub, rows))
         return 0
     if args.action=='fetch':
         from .hub import resolve_package

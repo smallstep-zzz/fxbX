@@ -195,6 +195,9 @@ def resolve_package(value, *, refresh=False):
         os.replace(temp,target)
     finally:
         if os.path.exists(temp):os.unlink(temp)
+    from .cache import SOURCE_SUFFIX
+    target.with_name(target.name+SOURCE_SUFFIX).write_text(json.dumps(
+        {'repo':'/'.join(parts[:2]),'revision':parts[3],'file':'/'.join(parts[4:]),'sha256':expected}))
     print(('Model linked to the Hugging Face cache (no second copy): ' if linked else 'Model saved: ')+str(target.resolve()),file=sys.stderr,flush=True)
     _fetch_merged(hf_hub_download,'/'.join(parts[:2]),'/'.join(parts[4:]),parts[3],target,refresh)
     _fetch_companions(hf_hub_download,'/'.join(parts[:2]),'/'.join(parts[4:]),parts[3],target,refresh)
