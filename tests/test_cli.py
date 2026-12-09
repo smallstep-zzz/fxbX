@@ -87,6 +87,9 @@ class CliTests(unittest.TestCase):
         self.assertEqual(raised.exception.code, 0)
         self.assertNotIn('build', out.getvalue())
         self.assertIn('--port 8000', out.getvalue())
+        self.assertIn('fxbx cache list', out.getvalue())
+        self.assertIn('fxbx cache remove', out.getvalue())
+        self.assertIn('--device 1', out.getvalue())
         self.assertNotIn(' build ', out.getvalue())
         self.assertNotIn('capture-qwen', out.getvalue())
 
