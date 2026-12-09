@@ -1,5 +1,5 @@
 """Model package download and execution runtime."""
-__version__ = "0.10.15"
+__version__ = "0.10.16"
 
 from .llm import LLM
 from .model import Model, YOLO, ObjectDetection, ImageGeneration

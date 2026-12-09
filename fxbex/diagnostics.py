@@ -9,6 +9,11 @@ def diagnostic(code, message, hint, **details):
     return {'code': code, 'message': message, 'hint': hint, **details}
 
 
+def _other_npu():
+    from .devices import busy_hint
+    return busy_hint()
+
+
 def _hf_error(exc):
     if not type(exc).__module__.startswith('huggingface_hub.'):
         return None
@@ -89,7 +94,7 @@ def describe_error(exc):
                               command='fxbx doctor', missing=found.missing)
     if reason.startswith('NPU busy:') or isinstance(exc, BlockingIOError):
         return diagnostic('npu_busy', '다른 작업이 NPU를 사용 중입니다.',
-                          '다른 fxbX 콘솔에서 서빙을 중지하거나 기존 NPU 작업이 끝난 뒤 다시 시도하세요.')
+                          '다른 fxbX 콘솔에서 서빙을 중지하거나 기존 NPU 작업이 끝난 뒤 다시 시도하세요.'+_other_npu())
     if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
         return diagnostic('disk_full', '서버 저장 공간이 부족합니다.',
                           '모델 캐시와 임시 폴더가 있는 디스크의 여유 공간을 확인하세요.', command='df -h')

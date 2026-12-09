@@ -290,8 +290,7 @@ class ModelManager:
         info=(self.config or {}).get('lora',{'supported':False,'adapters':[],'max_active':0})
         chosen=selection(loras,info) if ready else []
         argv=['fxbx','serve',identifier,'--port',str(port)]
-        chip=os.environ.get('FURIOSA_VISIBLE_CHIPS','')
-        if chip.isdecimal():argv+=['--device',chip]
+        if os.environ.get('FXBX_NPU','').isdecimal():argv+=['--device',os.environ['FXBX_NPU']]
         if identifier==self.initial and self.load_options.get('weights_dir'):argv+=['--weights-dir',self.load_options['weights_dir']]
         for row in chosen:argv+=['--lora',row['id']+'='+str(row['scale'])]
         payload=inputs if isinstance(inputs,dict) else ((self.config or {}).get('example') or {})
