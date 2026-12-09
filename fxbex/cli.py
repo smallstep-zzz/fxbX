@@ -3,6 +3,7 @@ import argparse
 import contextlib
 import shutil
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -141,6 +142,13 @@ def _load_with_progress(callback, stream, interval=5):
             print(file=stream, flush=True)
 
 
+def _chip(value):
+    number = value.removeprefix('npu:')
+    if not number.isdecimal():
+        raise argparse.ArgumentTypeError('use one NPU number such as 1 or npu:1')
+    return number
+
+
 def _main(argv, resources):
     parser = argparse.ArgumentParser(
         prog='fxbx', description='Download, inspect and run compiled model packages.',
@@ -154,6 +162,7 @@ def _main(argv, resources):
   fxbx chat model.fxbx
   fxbx serve --port 8000
   fxbx serve model.fxbx --port 8000
+  fxbx serve model.fxbx --device 1
   fxbx doctor
 
 Validation checks static readiness; it does not run inference or prove NPU execution.
@@ -174,6 +183,8 @@ Run precompiled packages from a file or the model catalog.""")
     sub.add_parser('doctor', help='Report installed SDK versions and RNGD device status')
     p = sub.add_parser('ui', help='Open the model catalog and local serving console')
     p.add_argument('--port', type=int, default=7861, help='HTTP port (default: 7861)')
+    device = {'type': _chip, 'metavar': 'N', 'help': 'NPU to use, such as 1 or npu:1 (sets FURIOSA_VISIBLE_CHIPS)'}
+    p.add_argument('--device', **device)
     for name, help_text in (
         ('run', 'Run JSON inputs or start interactive chat for a chat adapter'),
         ('chat', 'Chat interactively, or process a messages JSON file'),
@@ -184,6 +195,7 @@ Run precompiled packages from a file or the model catalog.""")
         p.add_argument('package', nargs='?' if name=='serve' else None, help='Model catalog ID or local .fxbx archive')
         p.add_argument('--verbose',action='store_true',help='Show internal SDK/compiler diagnostics on the terminal')
         p.add_argument('--report-dir', help='Directory for runtime logs and evidence')
+        p.add_argument('--device', **device)
         p.add_argument('--weights-dir', help='Override external checkpoint/weights directory')
         p.add_argument('--allow-sdk-mismatch', action='store_true',
                        help='Compatibility flag for older commands; version differences warn by default')
@@ -212,6 +224,9 @@ Run precompiled packages from a file or the model catalog.""")
     p.add_argument('--remote-port',type=int,default=8000)
     p.add_argument('--print-only',action='store_true',help='Print the equivalent SSH command without connecting')
     args=parser.parse_args(argv)
+    if getattr(args,'device',None) is not None:
+        # Set before the SDK loads: this process and every worker see only this chip, as furiosa:0.
+        os.environ['FURIOSA_VISIBLE_CHIPS']=args.device
     if args.action=='tunnel':
         from .tunnel import launch
         return launch(args.host,args.local_port,args.remote_port,print_only=args.print_only)

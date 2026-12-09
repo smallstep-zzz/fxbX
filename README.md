@@ -39,6 +39,8 @@ fxbx run model.fxbx --input inputs.json -o result.json
 
 입력 및 결과 형식은 모델의 계약을 따릅니다. 샘플이 포함된 모델에는 `--sample`, 이미지 입력이 선언된 모델에는 `--image photo.jpg`를 사용할 수 있습니다. 이미지 생성 결과는 `fxbx run FLUX.2-klein-4B --sample -o image.png`처럼 저장합니다.
 
+NPU가 여러 장인 서버에서는 `run`·`chat`·`predict`·`serve`·`ui`에 `--device 1`(또는 `npu:1`)을 붙여 사용할 칩을 지정합니다. `FURIOSA_VISIBLE_CHIPS=1`을 설정한 것과 같으며, Python API에서는 이 환경변수를 사용합니다.
+
 ## Python과 HTTP
 
 ```python
