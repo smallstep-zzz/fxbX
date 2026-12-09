@@ -164,6 +164,8 @@ def _main(argv, resources):
   fxbx serve --port 8000
   fxbx serve model.fxbx --port 8000
   fxbx serve model.fxbx --device 1
+  fxbx cache list
+  fxbx cache remove org/model
   fxbx doctor
 
 Validation checks static readiness; it does not run inference or prove NPU execution.
