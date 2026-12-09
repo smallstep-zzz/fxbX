@@ -93,8 +93,9 @@ def describe_error(exc):
                               '패키지 요구사항에 맞는 SDK 환경에서 fxbX를 실행하거나 FXBEX_WORKER_PYTHON으로 해당 Python을 지정하세요.',
                               command='fxbx doctor', missing=found.missing)
     if reason.startswith('NPU busy:') or isinstance(exc, BlockingIOError):
-        return diagnostic('npu_busy', '다른 작업이 NPU를 사용 중입니다.',
-                          '다른 fxbX 콘솔에서 서빙을 중지하거나 기존 NPU 작업이 끝난 뒤 다시 시도하세요.'+_other_npu())
+        from .i18n import t
+        return diagnostic('npu_busy', t('Another job is using the NPU.'),
+                          t('Stop serving on the other fxbX console or wait for the NPU job to finish, then retry.')+_other_npu())
     if isinstance(exc, OSError) and exc.errno == errno.ENOSPC:
         return diagnostic('disk_full', '서버 저장 공간이 부족합니다.',
                           '모델 캐시와 임시 폴더가 있는 디스크의 여유 공간을 확인하세요.', command='df -h')

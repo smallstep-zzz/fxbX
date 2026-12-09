@@ -20,6 +20,16 @@ ONE_BUSY = [Npu(1, True, '37.50%'), Npu(3, False, '-')]
 ALL_BUSY = [Npu(1, True, '1.00%'), Npu(3, True, '2.00%')]
 
 
+def setUpModule():
+    global _lang
+    _lang = mock.patch.dict(os.environ, {'FXBX_LANG': 'en'})
+    _lang.start()
+
+
+def tearDownModule():
+    _lang.stop()
+
+
 class Status(unittest.TestCase):
     def test_dash_means_free_and_a_number_means_busy(self):
         self.assertEqual(parse_status(STATUS), ONE_BUSY)
@@ -61,7 +71,7 @@ class Choose(unittest.TestCase):
             self.run_choose(7, FREE_BOTH)
 
     def test_everything_busy_says_so(self):
-        with self.assertRaisesRegex(ValueError, '모두 사용 중'):
+        with self.assertRaisesRegex(ValueError, 'All NPUs are busy'):
             self.run_choose(None, ALL_BUSY)
 
     def test_no_choice_keeps_the_default_when_it_is_free(self):
@@ -88,7 +98,7 @@ class Choose(unittest.TestCase):
         rows = [Npu(1, False, '-'), Npu(2, True, '9.00%'), Npu(3, False, '-')]
         chosen, text = self.run_choose(None, rows, ['2', 'down', 'enter'], interactive=True)
         self.assertEqual(chosen, 3)  # down skips the busy NPU-2
-        self.assertIn('사용 중', text)
+        self.assertIn('in use', text)
 
     def test_quit_cancels(self):
         with self.assertRaises(KeyboardInterrupt):
@@ -122,3 +132,24 @@ class BusyHint(unittest.TestCase):
             self.assertIn('--device 3', devices.busy_hint())
         with mock.patch.dict(os.environ, {devices.ENV: '1'}), mock.patch.object(devices, 'npus', lambda: [Npu(1, False, '-')]):
             self.assertEqual(devices.busy_hint(), '')
+
+
+class Language(unittest.TestCase):
+    def say(self, env):
+        with mock.patch.dict(os.environ, env, clear=False):
+            for name in ('FXBX_LANG', 'LC_ALL', 'LC_MESSAGES', 'LANG'):
+                if name not in env:
+                    os.environ.pop(name, None)
+            try:
+                choose(7, FREE_BOTH, interactive=False)
+            except ValueError as error:
+                return str(error)
+
+    def test_english_is_the_default(self):
+        self.assertIn('no such NPU', self.say({}))
+        self.assertIn('no such NPU', self.say({'LANG': 'fr_FR.UTF-8'}))
+
+    def test_korean_follows_the_locale_or_fxbx_lang(self):
+        self.assertIn('없는 NPU', self.say({'LANG': 'ko_KR.UTF-8'}))
+        self.assertIn('없는 NPU', self.say({'FXBX_LANG': 'ko'}))
+        self.assertIn('no such NPU', self.say({'FXBX_LANG': 'en', 'LANG': 'ko_KR.UTF-8'}))

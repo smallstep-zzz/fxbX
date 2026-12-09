@@ -11,6 +11,8 @@ import shutil
 import subprocess
 import sys
 
+from .i18n import t
+
 ENV = 'FXBX_NPU'
 Npu = namedtuple('Npu', 'id busy load')
 _index = {}
@@ -46,7 +48,7 @@ def device_name():
     if chip not in _index:
         ids = [row.id for row in npus()]
         if int(chip) not in ids:
-            raise ValueError(f'NPU-{chip}를 찾을 수 없습니다. 보이는 NPU: ' + (', '.join(f'NPU-{i}' for i in ids) or '없음'))
+            raise ValueError(t('NPU-{chip} not found. Visible NPUs: {ids}', chip=chip, ids=', '.join(f'NPU-{i}' for i in ids) or t('(none)')))
         _index[chip] = ids.index(int(chip))
     return f'furiosa:{_index[chip]}'
 
@@ -62,7 +64,7 @@ def busy_hint():
     rows = npus()
     mine = int(os.environ[ENV]) if ENV in os.environ else rows[0].id if rows else None
     other = [r for r in rows if not r.busy and r.id != mine]
-    return ' 다른 NPU에서 실행하려면 ' + ', '.join(f'--device {r.id}' for r in other) + '를 붙이세요.' if other else ''
+    return ' ' + t('To run on another NPU, add {options}.', options=', '.join(f'--device {r.id}' for r in other)) if other else ''
 
 
 def check_bundled(root):
@@ -72,8 +74,8 @@ def check_bundled(root):
         return
     for source in sorted((root / 'python').rglob('*.py')):
         if 'furiosa:0' in source.read_text(errors='replace'):
-            raise ValueError(f'이 패키지는 NPU 번호가 첫 번째 칩(furiosa:0)으로 고정되어 있어 NPU-{os.environ[ENV]}를 쓸 수 없습니다. '
-                             '--device 없이 실행하거나, 다시 게시된 패키지를 사용하세요.')
+            raise ValueError(t('This package hard-codes the first chip (furiosa:0), so NPU-{chip} cannot be used. '
+                               'Run without --device, or use a republished package.', chip=os.environ[ENV]))
 
 
 def _label(row):
@@ -83,14 +85,14 @@ def _label(row):
 def _free_hint(rows):
     free = [r for r in rows if not r.busy]
     if not free:
-        return '지금은 모두 사용 중입니다. 작업이 끝난 뒤 다시 시도하세요. (fxbx doctor로 상태를 볼 수 있습니다)'
-    return '사용할 수 있는 NPU: ' + ', '.join(f'{_label(r)} (--device {r.id})' for r in free)
+        return t('All NPUs are busy right now. Try again when a job finishes (fxbx doctor shows the status).')
+    return t('Available NPUs: {items}', items=', '.join(f'{_label(r)} (--device {r.id})' for r in free))
 
 
 def _render(rows, at, note, out):
-    lines = ['사용할 NPU를 고르세요  (↑↓ 이동 · 숫자 키로 바로 선택 · Enter 확인 · q 취소)']
+    lines = [t('Choose an NPU  (↑↓ move · number key picks directly · Enter confirm · q cancel)')]
     for i, row in enumerate(rows):
-        text = f'{row.id}. {_label(row)}  ' + (f'사용 중 ({row.load})' if row.busy else '사용 가능')
+        text = f'{row.id}. {_label(row)}  ' + (t('in use ({load})', load=row.load) if row.busy else t('available'))
         if row.busy:
             text = f'\x1b[90m  {text}\x1b[0m' if out.isatty() else f'  {text}'
         else:
@@ -120,9 +122,9 @@ def _pick(rows, keys, out):
         elif key.isdigit():
             row = next((r for r in rows if r.id == int(key)), None)
             if row is None:
-                note = f'NPU-{key}: 없는 번호예요.'
+                note = t('NPU-{key}: no such NPU.', key=key)
             elif row.busy:
-                note = f'{_label(row)}: 사용 중이라 고를 수 없어요.'
+                note = t('{label}: in use, cannot be selected.', label=_label(row))
             else:
                 return row.id
         elif key in ('q', 'esc'):
@@ -166,30 +168,31 @@ def choose(requested, rows, *, interactive, keys=None, out=sys.stderr):
     off a terminal, only say what is free when the default chip is taken.
     """
     if not rows:
-        return None if requested is None else _fail(f'NPU 목록을 읽지 못해 NPU-{requested}를 확인할 수 없습니다. furiosa-smi status를 확인하세요.')
+        return None if requested is None else _fail(t('Could not read the NPU list, so NPU-{n} cannot be checked. Run furiosa-smi status.', n=requested))
     if requested is not None:
         row = next((r for r in rows if r.id == requested), None)
         if row is None:
-            _fail(f'NPU-{requested}: 없는 NPU입니다. 보이는 NPU: ' + ', '.join(_label(r) for r in rows))
+            _fail(t('NPU-{n}: no such NPU. Visible NPUs: {ids}', n=requested, ids=', '.join(_label(r) for r in rows)))
         if row.busy:
-            _fail(f'NPU-{requested}: 사용 중입니다 (사용률 {row.load}). ' + _free_hint(rows))
+            _fail(t('NPU-{n}: in use (utilization {load}). {hint}', n=requested, load=row.load, hint=_free_hint(rows)))
         return requested
     free = [r for r in rows if not r.busy]
     if not free:
         _fail(_free_hint(rows))
     if interactive and len(rows) > 1:
         if len(free) == 1:
-            out.write(f'비어 있는 NPU가 {_label(free[0])} 하나라서 이 NPU를 사용합니다.\n')
+            out.write(t('Only {label} is idle, so it is used.', label=_label(free[0])) + '\n')
             return free[0].id
         keys = keys if keys is not None else read_keys()
         try:
             chosen = _pick(rows, keys, out)
         finally:
             getattr(keys, 'close', lambda: None)()
-        out.write(f'선택: {_label(next(r for r in rows if r.id == chosen))}. 다음부터는 --device {chosen}으로 바로 지정할 수 있어요.\n')
+        out.write(t('Selected: {label}. Next time, pass --device {n} to skip this prompt.',
+                    label=_label(next(r for r in rows if r.id == chosen)), n=chosen) + '\n')
         return chosen
     if rows[0].busy:
-        _fail(f'기본 NPU({_label(rows[0])})가 사용 중입니다. ' + _free_hint(rows))
+        _fail(t('The default NPU ({label}) is in use. {hint}', label=_label(rows[0]), hint=_free_hint(rows)))
     return None
 
 

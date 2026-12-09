@@ -39,7 +39,7 @@ fxbx run model.fxbx --input inputs.json -o result.json
 
 입력 및 결과 형식은 모델의 계약을 따릅니다. 샘플이 포함된 모델에는 `--sample`, 이미지 입력이 선언된 모델에는 `--image photo.jpg`를 사용할 수 있습니다. 이미지 생성 결과는 `fxbx run FLUX.2-klein-4B --sample -o image.png`처럼 저장합니다.
 
-NPU가 여러 장인 서버에서는 `run`·`chat`·`predict`·`serve`·`ui`에 `--device 3`(또는 `NPU-3`)을 붙여 사용할 칩을 지정합니다. 지정하지 않고 터미널에서 실행하면 `furiosa-smi status`의 NPU 목록이 나오고, 사용 중인 NPU는 회색으로 보이며 고를 수 없습니다. ↑↓와 Enter로 고르거나 NPU 번호 키(예: `3`)를 누르면 바로 선택됩니다. 비어 있는 NPU가 하나뿐이면 묻지 않고 그 NPU를 씁니다. 지정한 NPU가 없거나 사용 중이면 지금 쓸 수 있는 NPU와 `--device` 값을 알려 줍니다. 환경변수 `FXBX_NPU=3`도 같은 뜻입니다. 패키지에 포함된 코드가 첫 번째 칩(`furiosa:0`)으로 고정된 모델은 다른 NPU를 고르면 오류로 알려 줍니다.
+NPU가 여러 장인 서버에서는 `run`·`chat`·`predict`·`serve`·`ui`에 `--device 3`(또는 `NPU-3`)을 붙여 사용할 칩을 지정합니다. 지정하지 않고 터미널에서 실행하면 `furiosa-smi status`의 NPU 목록이 나오고, 사용 중인 NPU는 회색으로 보이며 고를 수 없습니다. ↑↓와 Enter로 고르거나 NPU 번호 키(예: `3`)를 누르면 바로 선택됩니다. 비어 있는 NPU가 하나뿐이면 묻지 않고 그 NPU를 씁니다. 지정한 NPU가 없거나 사용 중이면 지금 쓸 수 있는 NPU와 `--device` 값을 알려 줍니다. 환경변수 `FXBX_NPU=3`도 같은 뜻입니다. 이 화면과 안내 문구는 기본이 영어이며, 로케일이 한국어(`LANG=ko_KR.UTF-8`)이거나 `FXBX_LANG=ko`이면 한국어로 나옵니다. 다른 언어는 `fxbex/i18n.py`의 `CATALOGS`에 번역을 추가하면 됩니다. 패키지에 포함된 코드가 첫 번째 칩(`furiosa:0`)으로 고정된 모델은 다른 NPU를 고르면 오류로 알려 줍니다.
 
 ## Python과 HTTP
 
