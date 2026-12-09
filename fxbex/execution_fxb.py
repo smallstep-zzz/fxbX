@@ -10,11 +10,13 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import threading
 import time
 import zipfile
 
 from .compatibility import check_edf_versions
+from .devices import device_name
 from .graph_fxb import _bytes, _sha, _file_sha, _tensor_matches
 from .merged import MERGED_PREFIX, MergedError, embedded_manifest, pruned_kernels
 from .native_fxb import (MAX_EXECUTION_PLAN_SIZE, MAX_JSON_SIZE, MAX_PRODUCER_SIZE,
@@ -403,8 +405,9 @@ class ExecutionFXB:
     supports_complex_views=True
     supports_packed_int64_words=True
     supports_index64_views=True
-    def __init__(self,path,*,weights=None,device='furiosa:0',max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2,read_threads='auto',qualification=None):
-        if device!='furiosa:0':raise ExecutionPlanError('Only furiosa:0 is qualified')
+    def __init__(self,path,*,weights=None,device=None,max_request_states=1,load_buffers=2,load_buffer_bytes=256*1024**2,read_threads='auto',qualification=None):
+        device=device or device_name()
+        if not re.fullmatch(r'furiosa:\d+',device):raise ExecutionPlanError('Only furiosa:N devices are qualified')
         self._qualification_path=qualification;self.qualification=None
         if type(max_request_states)!=int or max_request_states<1:raise ExecutionPlanError('max_request_states must be a positive integer')
         if type(load_buffers) is not int or load_buffers not in (1,2):raise ExecutionPlanError('load_buffers must be 1 or 2')

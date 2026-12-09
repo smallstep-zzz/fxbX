@@ -26,7 +26,10 @@ def cache_root():
 
 
 def lock_path():
-    return Path(os.environ.get('FXBEX_NPU_LOCK',settings().get('npu_lock',str(cache_root()/'npu.lock')))).expanduser().resolve()
+    path=Path(os.environ.get('FXBEX_NPU_LOCK',settings().get('npu_lock',str(cache_root()/'npu.lock')))).expanduser().resolve()
+    from .devices import is_first_chip
+    # The first chip keeps the shared name (older fxbX versions still exclude each other there); other chips lock separately.
+    return path if is_first_chip() else path.with_name(path.name+'.npu'+os.environ['FXBX_NPU'])
 
 
 @contextlib.contextmanager

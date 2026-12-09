@@ -8,9 +8,11 @@ from contextlib import ExitStack
 import hashlib
 import json
 from pathlib import Path
+import re
 import zipfile
 
 from .compatibility import check_edf_versions
+from .devices import device_name
 from .native_fxb import (NativeFXBError, PRODUCER_MEMBER, _contract, _name, validate_native)
 
 
@@ -137,7 +139,7 @@ def _tensor_matches(value, spec, torch):
 
 class GraphFXB:
     """Explicit single-EDF consumer; not Furiosa-LLM architecture dispatch."""
-    def __new__(cls,path,*,weights=None,device='furiosa:0',max_request_states=1,qualification=None):
+    def __new__(cls,path,*,weights=None,device=None,max_request_states=1,qualification=None):
         if cls is GraphFXB:
             from .native_fxb import MAX_PRODUCER_SIZE, _producer_json
             execution=False
@@ -154,12 +156,13 @@ class GraphFXB:
                 from .execution_fxb import ExecutionFXB
                 return ExecutionFXB(path,weights=weights,device=device,max_request_states=max_request_states,qualification=qualification)
         return super().__new__(cls)
-    def __init__(self, path, *, weights=None, device='furiosa:0',max_request_states=1,qualification=None):
+    def __init__(self, path, *, weights=None, device=None,max_request_states=1,qualification=None):
         self._qualification_path = qualification
         self.qualification = None
         if max_request_states!=1:raise GraphFXBError('Legacy single-EDF graphs have no request-state API')
-        if device != 'furiosa:0':
-            raise GraphFXBError('Only the explicit furiosa:0 device is supported')
+        device = device or device_name()
+        if not re.fullmatch(r'furiosa:\d+', device):
+            raise GraphFXBError('Only furiosa:N devices are supported')
         self.path, self.device = Path(path), device
         self.plan = read_graph_plan(path)
         from .checkpoint import SafeTensorWeights

@@ -9,6 +9,7 @@ import sys
 import warnings
 import time
 import threading
+from .devices import device_name, check_bundled
 from .package import extract, PackageError
 from .settings import lock_path, runs_path
 from .compatibility import version_notice
@@ -126,7 +127,7 @@ class Session:
             from .bundled import activate
             bundled = self.stack.enter_context(activate(self.root,self.manifest))
             # Bundled adapters get the same device policy that built-in plans set for themselves.
-            if bundled is not None:apply_device_policy()
+            if bundled is not None:check_bundled(self.root);apply_device_policy()
             adapter = bundled or resolve_adapter(kind)
             with delegate_npu_lock(lease) if bundled is not None else nullcontext():
                 if kind=='runnable_dag':
@@ -282,7 +283,7 @@ class RunnableDAG:
                 expected=json.loads((root/'manifest.json').read_text())['files'][item['path']]['sha256']
             if h.hexdigest() != expected: raise PackageError('External/internal weight checksum mismatch')
             tensors=torch.load(path,map_location='cpu',weights_only=True)
-            for name in tensors: self.constants[name]=tensors[name].to('furiosa:0')
+            for name in tensors: self.constants[name]=tensors[name].to(device_name())
             del tensors
         self.weight_logical_bytes = sum(t.numel()*t.element_size() for t in self.constants.values())
         known=set(self.config['inputs']) | set(self.constants)
@@ -290,7 +291,7 @@ class RunnableDAG:
         for step in self.steps:
             if any(name not in known for name in step['inputs']): raise PackageError('Unbound or forward DAG input')
             if any(name in known for name in step['outputs']): raise PackageError('Duplicate DAG tensor binding')
-            self.modules[step['id']] = Runnable(programs.pop(step['id'])).to('furiosa:0')
+            self.modules[step['id']] = Runnable(programs.pop(step['id'])).to(device_name())
             known.update(step['outputs'])
         if any(name not in known for name in self.config['outputs']): raise PackageError('Unbound DAG output')
 
@@ -320,10 +321,10 @@ class RunnableDAG:
         values=dict(self.constants)
         for name, spec in self.config['inputs'].items():
             tensor=inputs[name]
-            values[name]=tensor if tensor.device.type=='furiosa' else tensor.to('furiosa:0')
+            values[name]=tensor if tensor.device.type=='furiosa' else tensor.to(device_name())
         if self.config['inputs']:
             del tensor
-        stream = self.current_stream(torch.device('furiosa:0')) if callable(self.current_stream) else None
+        stream = self.current_stream(torch.device(device_name())) if callable(self.current_stream) else None
         synchronize = getattr(stream, 'synchronize', None)
         lifetime = TensorLifetime(self.memory_plan, self.constants, synchronize if callable(synchronize) else None)
         started=time.perf_counter()
@@ -353,7 +354,7 @@ class RunnableDAG:
                 'execution':self.last_memory, 'physical_allocated_bytes':None}
 
     def close(self):
-        stream = self.current_stream(self.torch.device('furiosa:0')) if callable(self.current_stream) else None
+        stream = self.current_stream(self.torch.device(device_name())) if callable(self.current_stream) else None
         sync = getattr(stream, 'synchronize', None)
         if callable(sync):
             sync()
