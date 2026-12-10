@@ -5,6 +5,37 @@ from secrets import token_urlsafe
 
 from .schema import resolve_sample
 
+UPLOAD_LIMIT = 16 * 1024 * 1024
+DEMO_BODY_LIMIT = UPLOAD_LIMIT * 4 // 3 + 65536  # one base64 image plus the rest of the form
+IMAGE_KINDS = {'image/png': (b'\x89PNG\r\n\x1a\n', '.png'), 'image/jpeg': (b'\xff\xd8\xff', '.jpg'),
+               'image/webp': (b'RIFF', '.webp')}
+
+
+def save_uploads(value, folder):
+    """Replace browser uploads {"$upload": "data:image/...;base64,..."} with a saved file path."""
+    import base64, binascii
+    if isinstance(value, list):
+        return [save_uploads(item, folder) for item in value]
+    if not isinstance(value, dict):
+        return value
+    if set(value) != {'$upload'}:
+        return {key: save_uploads(item, folder) for key, item in value.items()}
+    head, _, data = str(value['$upload']).partition(',')
+    mime = head.removeprefix('data:').removesuffix(';base64')
+    if mime not in IMAGE_KINDS or not head.endswith(';base64') or len(data) > DEMO_BODY_LIMIT:
+        raise ValueError('업로드는 PNG, JPEG, WebP 이미지여야 합니다.')
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raise ValueError('업로드한 이미지를 읽지 못했습니다.') from None
+    magic, suffix = IMAGE_KINDS[mime]
+    if len(raw) > UPLOAD_LIMIT or not raw.startswith(magic) or (mime == 'image/webp' and raw[8:12] != b'WEBP'):
+        raise ValueError('업로드는 16 MiB 이하의 PNG, JPEG, WebP 이미지여야 합니다.')
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (token_urlsafe(18) + suffix)
+    path.write_bytes(raw)
+    return str(path)
+
 
 class WebDemo:
     def __init__(self, session):
@@ -57,6 +88,7 @@ class WebDemo:
     def run(self, request, invoke):
         if not isinstance(request, dict):
             raise ValueError('입력은 JSON 객체여야 합니다.')
+        request = save_uploads(request, Path(self.session.report_dir).resolve() / 'demo' / 'uploads')
         inputs = resolve_sample({'example_input': request}, self.session.root, self.session.manifest)
         if self.config['method'] == 'chat':
             return {'result': invoke(lambda: self.session.chat(

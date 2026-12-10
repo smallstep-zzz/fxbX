@@ -26,7 +26,8 @@ footer{border-top:1px solid var(--line);display:flex;justify-content:space-betwe
 @media(max-width:760px){.shell{padding:0 18px}.topbar{height:64px}.top-label{display:none}.hero{padding:26px 0 22px}main{grid-template-columns:1fr;gap:18px}.panel{padding:20px}.output-panel{position:static}.result-stage{min-height:260px}footer{font-size:9px;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 body.embedded .shell{padding:0;max-width:none}body.embedded .topbar,body.embedded .hero,body.embedded footer{display:none}body.embedded main{padding-bottom:0}body.embedded{min-height:0}
-.diagnostic{border-left:3px solid #ff5946;background:#1a1110;padding:12px 16px;margin:12px 0;overflow-wrap:anywhere}.diagnostic p{margin:6px 0}.diagnostic pre{margin:8px 0}</style>
+.diagnostic{border-left:3px solid #ff5946;background:#1a1110;padding:12px 16px;margin:12px 0;overflow-wrap:anywhere}.diagnostic p{margin:6px 0}.diagnostic pre{margin:8px 0}.input-preview{display:block;max-width:100%;max-height:220px;margin-top:8px;border-radius:6px;object-fit:contain}
+</style>
 <div class="shell">
 <header class="topbar"><div class="brand">fxb<b>X</b></div><span class="top-label">MODEL PLAYGROUND</span><span class="connection" id="connection">모델 연결 중</span></header>
 <div class="hero"><p class="eyebrow">LOCAL INFERENCE / FURIOSA RNGD</p><h1 id="model">모델 정보 불러오는 중</h1><p class="subhead" id="subhead">프롬프트를 입력해 이미지를 생성하세요.</p></div>
@@ -46,7 +47,7 @@ const run = $('run'), reset = $('reset'), form = $('form'), sampleFile = $('samp
 let config, readInput, fieldId = 0, running = false;
 const loraReaders = [];
 const labels = {prompt:'프롬프트',seed:'시드',size:'해상도',steps:'생성 스텝',width:'너비',height:'높이',
-  tensors:'입력 텐서 파일 (safetensors)',state:'상황',context:'문맥',question:'질문',questions:'질문',options:'선택지',choices:'선택지',max_new_tokens:'최대 생성 토큰'};
+  tensors:'입력 텐서 파일 (safetensors)',state:'상황',context:'문맥',question:'질문',questions:'질문',options:'선택지',choices:'선택지',max_new_tokens:'최대 생성 토큰',image:'입력 이미지'};
 const settings = new Set(['seed','size','steps','width','height','max_new_tokens']);
 function status(text, kind='') { $('status').textContent=text; $('status').className='status '+kind; renderDiagnostic($('request-diagnostic'),null); }
 function showError(error) { status(error.detail?.hint?'':error.message,'error'); renderDiagnostic($('request-diagnostic'),error.detail?.hint?error.detail:null); }
@@ -153,7 +154,31 @@ function selectedLoras() {
     return {id:r.id,scale};
   });
 }
+function imageField(key,value,spec,container) {
+  // Image inputs: pick a file (sent as a data URL the server saves) or keep the packaged sample.
+  const input=document.createElement('input');input.type='file';input.accept='image/png,image/jpeg,image/webp';
+  input.id='field-'+fieldId++;input.dataset.key=key;
+  const group=document.createElement('div');group.className='field';
+  const label=document.createElement('label');label.htmlFor=input.id;label.textContent=labels[key] || key;
+  const note=document.createElement('p');note.className='hint';
+  const preview=document.createElement('img');preview.alt='입력 이미지 미리보기';preview.className='input-preview';
+  let upload=null;
+  const show=src=>{preview.src=src;preview.hidden=!src;};
+  const sample=value && typeof value==='object' && typeof value.$asset==='string';
+  note.textContent=sample?'파일을 고르지 않으면 패키지 샘플('+value.$asset.split('/').pop()+')로 실행합니다. PNG·JPEG·WebP, 16 MiB 이하.':'PNG·JPEG·WebP, 16 MiB 이하.';
+  show('');
+  input.addEventListener('change',()=>{
+    const file=input.files[0];upload=null;show('');if(!file) return;
+    if(file.size>16*1024*1024 || !['image/png','image/jpeg','image/webp'].includes(file.type)){input.value='';status('PNG·JPEG·WebP 이미지(16 MiB 이하)를 골라주세요.','error');return;}
+    const reader=new FileReader();reader.onload=()=>{upload=reader.result;show(upload);status(file.name+' 이미지를 입력으로 사용합니다.');notifyParent();};reader.readAsDataURL(file);
+  });
+  group.append(label,input,preview,note);
+  if(typeof spec.description==='string'){const hint=document.createElement('p');hint.className='hint';hint.textContent=spec.description;group.append(hint);}
+  container.append(group);
+  return ()=>{if(upload) return {$upload:upload};if(input.files.length) throw new Error('이미지를 읽는 중입니다. 잠시 뒤 다시 실행해주세요.');if(sample || typeof value==='string') return value;throw new Error('입력 이미지를 골라주세요.');};
+}
 function field(key,value,container=fields) {
+  if(((config.inputs || {})[key] || {}).type==='image_path') return imageField(key,value,config.inputs[key],container);
   const structured=value===null || typeof value==='object' || typeof value==='boolean';
   const input=document.createElement(structured || typeof value==='string' ? 'textarea' : 'input');
   input.id='field-'+fieldId++; input.dataset.key=key;
