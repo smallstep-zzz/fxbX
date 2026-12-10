@@ -24,6 +24,23 @@ class ImageOutputTests(unittest.TestCase):
                 _save_result({'text': 'hello'}, root, root / 'image.png')
             self.assertFalse((root / 'image.png').exists())
 
+    def test_svg_destination_contains_svg_and_png_request_points_to_svg(self):
+        with TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            source = root / 'images/out.svg'
+            source.parent.mkdir()
+            source.write_text('<svg xmlns="http://www.w3.org/2000/svg"/>')
+            with self.assertRaisesRegex(ValueError, r'SVG.*\.svg'):
+                _save_result({'image_path': str(source)}, root, root / 'image.png')
+            self.assertFalse((root / 'image.png').exists())
+            output = root / 'image.svg'
+            self.assertEqual(_save_result({'image_path': str(source)}, root, output), output)
+            self.assertEqual(output.read_bytes(), source.read_bytes())
+            self.assertEqual(json.loads((root / 'result.json').read_text())['image_path'], str(output))
+            png = Path(__file__).resolve().parents[1] / 'examples/web/color-shapes.png'
+            with self.assertRaisesRegex(ValueError, 'did not return an SVG'):
+                _save_result({'image_path': str(png)}, root, root / 'other.svg')
+
     def test_explicit_json_output_preserves_legacy_result(self):
         with TemporaryDirectory() as directory:
             root = Path(directory).resolve()

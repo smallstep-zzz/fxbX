@@ -91,14 +91,20 @@ def _inspect_native(path, manifest, memory):
 def _save_result(result, report_dir, output):
     result['report_dir'] = str(report_dir)
     destination = Path(output).resolve() if output else report_dir / 'result.json'
-    if destination.suffix.lower() == '.png':
+    kind = destination.suffix.lower()
+    if kind in ('.png', '.svg'):
         image = result.get('image_path')
         if not isinstance(image, str):
-            raise ValueError('PNG output requires a model that returns an image')
+            raise ValueError(f'{kind[1:].upper()} output requires a model that returns an image')
         source = Path(image).resolve()
         with source.open('rb') as stream:
-            if stream.read(8) != b'\x89PNG\r\n\x1a\n':
-                raise ValueError('The model did not return a PNG image')
+            is_png = stream.read(8) == b'\x89PNG\r\n\x1a\n'
+        if kind == '.png' and not is_png:
+            if source.suffix.lower() == '.svg':
+                raise ValueError('The model returns an SVG image; save it with -o result.svg')
+            raise ValueError('The model did not return a PNG image')
+        if kind == '.svg' and (is_png or source.suffix.lower() != '.svg'):
+            raise ValueError('The model did not return an SVG image')
         if source != destination:
             shutil.copyfile(source, destination)
         result['image_path'] = str(destination)
@@ -204,7 +210,7 @@ Run precompiled packages from a file or the model catalog.""")
                        help='Compatibility flag for older commands; version differences warn by default')
         if name != 'serve':
             p.add_argument('--input', help='JSON file: named tensors for predict, or {"messages": [...]} for chat')
-            p.add_argument('-o', '--output', help='Save response JSON, or use a .png path for a PNG-generating model')
+            p.add_argument('-o', '--output', help='Save response JSON, or use a .png or .svg path for a model that returns that image')
             p.add_argument('--max-new-tokens', type=int, default=32, help='Chat token limit (default: 32)')
             if name == 'run':
                 p.add_argument('--sample', action='store_true', help='Run the packaged example once, including for chat models')
