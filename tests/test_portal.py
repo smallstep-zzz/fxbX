@@ -1,4 +1,4 @@
-import io,json,shlex,threading,time
+import base64,io,json,shlex,threading,time
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -113,6 +113,12 @@ class PortalTests(TestCase):
             self.assertEqual(len(config['model_key']),64)
         with urlopen(base+'/playground') as response:self.assertIn("frame-ancestors 'self'",response.headers['Content-Security-Policy'])
         with urlopen(base+'/diagnostics.js') as response:self.assertIn(b'renderDiagnostic',response.read())
+        svg=b'<svg xmlns="http://www.w3.org/2000/svg"/>'
+        with patch.object(FakeService,'web',lambda self,operation,payload=None:{'mime':'image/svg+xml','base64':base64.b64encode(svg).decode()}):
+            with urlopen(base+'/demo/image/k') as response:
+                self.assertEqual((response.headers.get_content_type(),response.read()),('image/svg+xml',svg))
+                policy=response.headers['Content-Security-Policy']
+        self.assertNotIn('script-src',policy);self.assertIn('sandbox',policy)
     def test_latest_release_selection(self):
         def row(version):return {'model':{'name':'a','source_repo':'owner/a','category':'Image Generation'},'release':{'version':version,'author_sha256':'hash'}}
         doc={'models':[row('old'),row('new')],'release_order':['owner/a@old#hash','owner/a@new#hash']}

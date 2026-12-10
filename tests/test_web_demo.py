@@ -91,6 +91,24 @@ class BrowserDemoTest(TestCase):
             self.request('/demo/run', {'image': {'$asset': '../sample.png'}})
         self.assertEqual(invalid.exception.code, 400)
 
+    def test_svg_result_is_shown_as_an_image_without_scripts(self):
+        svg = b'<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/></svg>'
+        output = self.root / 'reports/result.svg'
+        predict = Mock(return_value={'svg': svg.decode(), 'image_path': str(output)})
+        self.start('predict', {'image': 'x.png'}, predict=predict)
+        output.write_bytes(svg)
+        with self.request('/demo/run', {'image': 'x.png'}) as result:
+            response = json.load(result)
+        self.assertEqual(response['image_type'], 'image/svg+xml')
+        with self.request(response['image_url']) as result:
+            self.assertEqual(result.headers.get_content_type(), 'image/svg+xml')
+            self.assertEqual(result.read(), svg)
+            policy = result.headers['Content-Security-Policy']
+        # opened directly, a generated SVG must not run scripts or load anything
+        self.assertIn("default-src 'none'", policy)
+        self.assertNotIn('script-src', policy)
+        self.assertIn('sandbox', policy)
+
     def test_browser_manages_output_path_and_reports_capabilities(self):
         sample={'prompt':'fox','output':'/outside/result.png'}
         session=self.start('predict',sample,predict=Mock(return_value={}))

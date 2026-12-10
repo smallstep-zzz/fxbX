@@ -271,7 +271,7 @@ form.addEventListener('submit',async event=>{
       $('applied-loras').hidden=false;
     }
     $('empty-result').hidden=true;document.querySelector('.result-stage').classList.toggle('text-output',!data.image_url);
-    if(data.image_url) {$('image').src=data.image_url;$('image').hidden=false;$('download').href=data.image_url;$('download').hidden=false;}
+    if(data.image_url) {const svg=data.image_type==='image/svg+xml';$('image').src=data.image_url;$('image').hidden=false;$('download').href=data.image_url;$('download').download=svg?'result.svg':'result.png';$('download').textContent=svg?'SVG 저장 ↓':'이미지 저장 ↓';$('download').hidden=false;}
     else {const answer=result?.text ?? result?.answers ?? result?.decision ?? result;$('answer').textContent=typeof answer==='string'?answer:JSON.stringify(answer,null,2);}
     $('result').textContent=JSON.stringify(result,null,2);$('details').hidden=false;
     const seconds=((performance.now()-start)/1000).toFixed(2);

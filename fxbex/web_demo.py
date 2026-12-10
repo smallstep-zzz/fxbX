@@ -78,13 +78,14 @@ class WebDemo:
             path = path.resolve()
             mime = mimetypes.guess_type(path.name)[0]
             if (path.is_relative_to(root) and path.is_file()
-                    and mime in ('image/png', 'image/jpeg', 'image/webp')
+                    and mime in ('image/png', 'image/jpeg', 'image/webp', 'image/svg+xml')
                     and path.stat().st_size <= 32 * 1024 * 1024):
                 key = token_urlsafe(18)
                 if len(self.images) >= 16:
                     self.images.pop(next(iter(self.images)))
                 self.images[key] = (path, mime)
                 response['image_url'] = '/demo/image/' + key
+                response['image_type'] = mime
         return response
 
     def image(self, key):
