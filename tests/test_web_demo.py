@@ -109,6 +109,23 @@ class BrowserDemoTest(TestCase):
         self.assertNotIn('script-src', policy)
         self.assertIn('sandbox', policy)
 
+    def test_uploaded_image_reaches_the_model_as_a_file_and_non_images_are_refused(self):
+        import base64
+        png = b'\x89PNG\r\n\x1a\n' + b'\0' * 2_000_000  # larger than the old 1 MiB-ish body limit once encoded
+        session = self.start('predict', {'image': 'x.png'}, predict=Mock(return_value={}))
+        upload = {'$upload': 'data:image/png;base64,' + base64.b64encode(png).decode()}
+        with self.request('/demo/run', {'image': upload, 'max_new_tokens': 8}):
+            pass
+        sent = Path(session.predict.call_args.args[0]['image'])
+        self.assertTrue(sent.is_relative_to(Path(session.report_dir).resolve()))
+        self.assertEqual(sent.suffix, '.png')
+        self.assertEqual(sent.read_bytes(), png)
+        for bad in ('data:image/png;base64,' + base64.b64encode(b'<svg/>').decode(), 'data:text/html;base64,PGI+',
+                    'data:image/png;base64,***'):
+            with self.assertRaises(HTTPError) as refused:
+                self.request('/demo/run', {'image': {'$upload': bad}})
+            self.assertEqual(refused.exception.code, 400)
+
     def test_browser_manages_output_path_and_reports_capabilities(self):
         sample={'prompt':'fox','output':'/outside/result.png'}
         session=self.start('predict',sample,predict=Mock(return_value={}))

@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 import time
 
-from .web_demo import WebDemo
+from .web_demo import DEMO_BODY_LIMIT, WebDemo
 from .openai_images import generate as generate_images
 from .diagnostics import describe_error
 
@@ -54,13 +54,14 @@ def serve(session,port,*,invoke=None):
             self.send_header('Cache-Control','no-store')
             # A generated SVG is model output: if opened directly it must not run scripts or fetch anything.
             self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" if mime=='image/svg+xml' else
-                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(data)
         def do_POST(self):
             try:
                 n=int(self.headers.get('Content-Length','0'))
-                if not 0<n<=body_limit:raise ValueError(f'Request must be 1..{body_limit} bytes')
+                limit=max(body_limit,DEMO_BODY_LIMIT) if self.path=='/demo/run' else body_limit
+                if not 0<n<=limit:raise ValueError(f'Request must be 1..{limit} bytes')
                 request=json.loads(self.rfile.read(n))
                 if self.path.startswith('/demo/'):
                     host = self.headers.get('Host', '')

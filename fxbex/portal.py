@@ -16,6 +16,7 @@ import zipfile
 from .hub import CATALOG, catalog_matches, resolve_package, _local_package
 from .diagnostics import describe_error, worker_exit
 from .lora import scene_prompt
+from .web_demo import DEMO_BODY_LIMIT
 from .openai_images import generate as generate_images
 from .service import PackageService, WorkerRequestError
 from .dependencies import MissingPackages, offer_install
@@ -323,7 +324,7 @@ def handler(manager,port):
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
             # A generated SVG is model output: if opened directly it must not run scripts or fetch anything.
             self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" if mime=='image/svg+xml' else
-                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
         def send(self,code,value):self.send_bytes(code,json.dumps(value,ensure_ascii=False).encode(),'application/json')
         def do_GET(self):
@@ -351,6 +352,7 @@ def handler(manager,port):
                 if browser and (host.partition(':')[0] not in ('127.0.0.1','localhost') or self.headers.get('Origin','http://'+host)!='http://'+host or self.headers.get('X-FXBX-Demo')!='1'):
                     self.send(403,{'error':{'message':'Local browser requests only'}});return
                 size=int(self.headers.get('Content-Length','0'));limit=max(65536,getattr(manager.service,'context_limit',512)*32)
+                if self.path=='/demo/run':limit=max(limit,DEMO_BODY_LIMIT)
                 if not 0<size<=limit:raise ValueError('Request exceeds transport limit')
                 data=json.loads(self.rfile.read(size))
                 if self.path=='/manager/serve':self.send(202,manager.start(data['model']))
