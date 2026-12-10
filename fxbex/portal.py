@@ -303,7 +303,7 @@ class ModelManager:
                 f'                  headers={headers!r})\n'
                 'with urlopen(request, timeout=600) as response:\n    result = json.load(response)\n'
                 'print(json.dumps(result["result"], ensure_ascii=False, indent=2))\n'
-                'if result.get("image_url"):\n    urlretrieve(base + result["image_url"], "result.png")\n    print("result.png")\n')
+                'if result.get("image_url"):\n    name = "result.svg" if result.get("image_type") == "image/svg+xml" else "result.png"\n    urlretrieve(base + result["image_url"], name)\n    print(name)\n')
         return {'serve':shlex.join(argv),'sample':sample if ready else None}
 
     def close(self):
@@ -321,7 +321,9 @@ def handler(manager,port):
         def send_bytes(self,code,data,mime,*,embedded=False):
             self.send_response(code);self.send_header('Content-Type',mime);self.send_header('Content-Length',str(len(data)))
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
-            self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
+            # A generated SVG is model output: if opened directly it must not run scripts or fetch anything.
+            self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" if mime=='image/svg+xml' else
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
         def send(self,code,value):self.send_bytes(code,json.dumps(value,ensure_ascii=False).encode(),'application/json')
         def do_GET(self):
@@ -335,7 +337,7 @@ def handler(manager,port):
                 elif self.path.startswith('/demo/image/'):
                     value=manager.call('web','image',self.path.removeprefix('/demo/image/'))
                     data=base64.b64decode(value['base64'],validate=True)
-                    if len(data)>32*1024**2 or value['mime'] not in ('image/png','image/jpeg','image/webp'):raise ValueError('Invalid image')
+                    if len(data)>32*1024**2 or value['mime'] not in ('image/png','image/jpeg','image/webp','image/svg+xml'):raise ValueError('Invalid image')
                     self.send_bytes(200,data,value['mime'])
                 elif self.path in ('/status','/v1/models'):
                     snapshot=manager.snapshot();model=(snapshot['config'] or {}).get('model',snapshot['model'])
