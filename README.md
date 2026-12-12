@@ -62,6 +62,8 @@ fxbx serve --port 8000
 
 `fxbx serve`로 모델을 적재하면 `http://127.0.0.1:PORT/`에서 브라우저 실행 화면을 열 수 있습니다. 화면은 패키지의 입력 예제를 불러오고, 채팅 답변·생성 이미지·의사결정 결과를 표시합니다. 예제 입력은 [examples/web](examples/web)에 있습니다.
 
+![fxbx serve 브라우저 화면: sdxl-turbo를 서빙 중인 모델 콘솔](https://raw.githubusercontent.com/smallstep-zzz/fxbX/main/docs/images/serve-console.png)
+
 원격 NPU 서버라면 내 컴퓨터에서 포트를 포워딩한 뒤 브라우저에서 같은 주소를 엽니다. `SERVER`는 실제 SSH 호스트나 별칭으로 바꿉니다.
 
 ```bash
