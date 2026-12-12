@@ -393,6 +393,14 @@ def read_execution_plan(path):
     return plan
 
 
+def _fold_expands(step,specs):
+    """True when running this weight-only step at load would keep MORE bytes resident than its inputs
+    (e.g. int8 weight -> bf16 dequant doubles it): such a step stays a per-call step."""
+    from .memory import tensor_bytes
+    out=[tensor_bytes(specs[n]) for n in step['outputs']];inp=[tensor_bytes(specs[n]) for n in step['inputs']]
+    return None not in out+inp and sum(out)>sum(inp)   # unknown sizes keep the old behaviour (fold)
+
+
 class ExecutionFXB:
     """Exclusive fixed-shape tensor-plan session; state and temporaries stay on NPU."""
     supports_zero_input_kernels=True
@@ -636,6 +644,7 @@ class ExecutionFXB:
             folded_positions=set()
             for position,step in enumerate(recipe['steps']):
                 if not all(n in folded or n in self.resident for n in step['inputs']):continue
+                if _fold_expands(step,specs):continue
                 result=self.programs[step['kernel']](*(folded[n] if n in folded else self.resident[n] for n in step['inputs']))
                 result=result if isinstance(result,(tuple,list)) else [result]
                 if len(result)!=len(step['outputs']):raise ExecutionPlanError('Kernel output arity mismatch')
