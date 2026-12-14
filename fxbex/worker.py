@@ -55,7 +55,10 @@ def main():
                         result={'ok':True,'value':value}
                     elif request['action']=='chat':
                         if not session:raise RuntimeError('Load package first')
-                        result={'ok':True,**session.chat(request['messages'],request['max_new_tokens'])}
+                        def delta(value):
+                            print('@@FXBEX_TOKEN@@'+json.dumps(value,ensure_ascii=False),file=protocol,flush=True)
+                        result={'ok':True,**session.chat(request['messages'],request['max_new_tokens'],options=request.get('options'),
+                                                         on_token=delta if request.get('stream') else None)}
                         result['fxbex_execution']=session.execution.last
                         result['memory']=session.memory
                     elif request['action']=='predict':

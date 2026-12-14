@@ -21,7 +21,7 @@ fxbex ui --port 7861
 
 `python3.10 -m fxbex` works without installing the console command. `pip install fxbex` from PyPI is not a published installation method. Existing Furiosa/torch dependencies are neither installed nor upgraded by these instructions. UI requires the existing Gradio installation. Serve/UI bind localhost; use an SSH tunnel remotely. Ctrl-C closes the CLI server; `/quit` exits chat, `/reset` clears conversation history. Unload other web models first; the canonical project NPU lock prevents simultaneous fusion8 loading.
 
-`serve` implements non-streaming `/v1/chat/completions`, `/v1/models`, `/status`, and `/predict`. It is a serialized single-model local service, not a complete OpenAI API. Clients must supply conversation history. The terminal/UI preserve their own history. UI supports chat packages; generic tensor packages use `predict`. Image generation adapters and cross-process model-manager commands are not implemented in v0.1.
+`serve` implements `/v1/chat/completions` (streaming, `usage`, `finish_reason`, `stop`; `temperature`/`top_p`/`top_k`/`seed`, `tools`, `reasoning_effort` and `enable_thinking` only for adapters that list them in `chat_options`), `/v1/models`, `/status`, and `/predict`. It is a serialized single-model local service, not a complete OpenAI API. Clients must supply conversation history. The terminal/UI preserve their own history. UI supports chat packages; generic tensor packages use `predict`. Image generation adapters and cross-process model-manager commands are not implemented in v0.1.
 
 ## Runtime adapters
 

@@ -64,9 +64,14 @@ class ServerContext(unittest.TestCase):
         response=client.chat.completions.create(model='test',messages=messages,max_completion_tokens=7)
         self.assertEqual(response.choices[0].message.content,'synthetic')
         session.chat.assert_called_once_with(messages,7)
+        # sampling goes to the package; Session.chat rejects it for packages without that option
+        session.chat.side_effect=ValueError('This package does not support: temperature')
         with self.assertRaises(BadRequestError):
             client.chat.completions.create(model='test',messages=messages,temperature=0.8)
-        session.chat.assert_called_once()
+        session.chat.assert_called_with(messages,32,options={'temperature':0.8})
+        session.chat.side_effect=None
+        chunks=list(client.chat.completions.create(model='test',messages=messages,stream=True))
+        self.assertEqual(''.join(c.choices[0].delta.content or '' for c in chunks),'synthetic')
 
 class ContextCapacity(unittest.TestCase):
     def session(self,runtime=None,context=None):

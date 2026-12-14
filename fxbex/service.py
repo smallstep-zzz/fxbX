@@ -109,13 +109,13 @@ class PackageService:
             if not self.loaded:raise RuntimeError('Load a package first')
             return self._request({'action':'web','operation':operation,'payload':payload})['value']
 
-    def chat(self,messages,max_new_tokens=32,on_progress=None):
+    def chat(self,messages,max_new_tokens=32,on_progress=None,options=None,on_token=None):
         with self.lock:
             if not self.loaded:raise RuntimeError('Load a package first')
-            if not isinstance(messages,list) or not 1<=len(messages)<=max(16,self.context_limit) or type(max_new_tokens) is not int or not 1<=max_new_tokens<=self.context_limit:
+            if not isinstance(messages,list) or not 1<=len(messages)<=max(16,self.context_limit) or (max_new_tokens is not None and (type(max_new_tokens) is not int or not 1<=max_new_tokens<=self.context_limit)):
                 raise ValueError(f'Bounded text history and 1..{self.context_limit} output tokens required')
             if len(json.dumps(messages).encode())>max(65536,self.context_limit*32):raise ValueError('History exceeds package transport budget')
-            return self._request({'action':'chat','messages':messages,'max_new_tokens':max_new_tokens},on_progress)
+            return self._request({'action':'chat','messages':messages,'max_new_tokens':max_new_tokens,'options':options or {},'stream':on_token is not None},on_progress,on_token)
 
     def predict(self,inputs):
         with self.lock:
