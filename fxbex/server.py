@@ -5,6 +5,7 @@ from pathlib import Path
 import time
 
 from .web_demo import DEMO_BODY_LIMIT, WebDemo
+from .openai_chat import respond
 from .openai_images import generate as generate_images
 from .diagnostics import describe_error
 
@@ -75,18 +76,14 @@ def serve(session,port,*,invoke=None):
                         self.send(200,demo.hub_request(self.path.rsplit('/',1)[1],request))
                     else:self.send(404,{'error':'Unknown endpoint'})
                 elif self.path=='/v1/chat/completions':
-                    supported={'model','messages','max_tokens','max_completion_tokens','stream','temperature','n'}
-                    unsupported=sorted(set(request)-supported)
-                    if unsupported:raise ValueError('Unsupported request options: '+', '.join(unsupported))
-                    if request.get('stream'):raise ValueError('Streaming is not supported by this server')
-                    if request.get('temperature',0) != 0:raise ValueError('Only greedy decoding (temperature=0) is supported')
-                    if request.get('n',1) != 1:raise ValueError('Only n=1 is supported')
-                    if 'max_tokens' in request and 'max_completion_tokens' in request:raise ValueError('Specify only one token limit')
-                    if request.get('model',session.manifest['model']['name']) != session.manifest['model']['name']:raise ValueError('Requested model is not loaded')
-                    result=invoke(lambda: session.chat(request['messages'],request.get('max_completion_tokens',request.get('max_tokens',32))))
-                    result.setdefault('memory',getattr(session,'memory',None))
-                    self.send(200,{'id':f'chatcmpl-{time.time_ns()}','object':'chat.completion','created':int(time.time()),'model':session.manifest['model']['name'],
-                                  'choices':[{'index':0,'message':{'role':'assistant','content':result['text']},'finish_reason':'stop'}],'fxbex':result})
+                    def chat(messages,max_new_tokens,options,on_token):
+                        extra={'options':options} if options else {}
+                        if on_token:extra['on_token']=on_token
+                        if max_new_tokens is None and not getattr(session,'auto_max_tokens',False):max_new_tokens=32
+                        result=invoke(lambda: session.chat(messages,max_new_tokens,**extra))
+                        result.setdefault('memory',getattr(session,'memory',None))
+                        return result
+                    respond(self,request,session.manifest['model']['name'],chat,describe_error)
                 elif self.path=='/predict':self.send(200,invoke(lambda: session.predict(request)))
                 elif self.path=='/v1/images/generations':
                     self.send(200,generate_images(request,demo.config,lambda inputs:invoke(lambda: session.predict(inputs))))

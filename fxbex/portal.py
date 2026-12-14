@@ -17,6 +17,7 @@ from .hub import CATALOG, catalog_matches, resolve_package, _local_package
 from .diagnostics import describe_error, worker_exit
 from .lora import scene_prompt
 from .web_demo import DEMO_BODY_LIMIT
+from .openai_chat import respond
 from .openai_images import generate as generate_images
 from .service import PackageService, WorkerRequestError
 from .dependencies import MissingPackages, offer_install
@@ -370,13 +371,10 @@ def handler(manager,port):
                     if not manager.config:raise ValueError(manager.error or '모델을 먼저 서빙하세요.')
                     self.send(200,generate_images(data,manager.config,predict))
                 elif self.path=='/v1/chat/completions':
-                    supported={'model','messages','max_tokens','max_completion_tokens','stream','temperature','n'}
-                    if set(data)-supported or data.get('stream') or data.get('temperature',0)!=0 or data.get('n',1)!=1:raise ValueError('Unsupported chat options')
-                    if 'max_tokens' in data and 'max_completion_tokens' in data:raise ValueError('Specify only one token limit')
                     config=manager.config or {}
-                    if data.get('model',config.get('model'))!=config.get('model'):raise ValueError('Requested model is not loaded')
-                    result=manager.call('chat',data['messages'],data.get('max_completion_tokens',data.get('max_tokens',32)))
-                    self.send(200,{'id':f'chatcmpl-{time.time_ns()}','object':'chat.completion','created':int(time.time()),'model':config.get('model'),'choices':[{'index':0,'message':{'role':'assistant','content':result['text']},'finish_reason':'stop'}],'fxbex':result})
+                    def chat(messages,max_new_tokens,options,on_token):
+                        return manager.call('chat',messages,max_new_tokens,None,options or None,on_token)
+                    respond(self,data,config.get('model'),chat,describe_error)
                 else:self.send(404,{'error':{'message':'Unknown endpoint'}})
             except Exception as exc:self.send(400,{'error':{**describe_error(exc), 'fatal':getattr(exc,'fatal',False)}})
     return Handler

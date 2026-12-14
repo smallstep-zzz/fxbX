@@ -216,12 +216,24 @@ class Session:
         if callable(validate):validate(inputs)
         return self._call('predict_tensors',lambda:self.adapter.predict_tensors(inputs,output_device=output_device))
 
-    def chat(self, messages, max_new_tokens=32):
+    @property
+    def auto_max_tokens(self):
+        return 'auto_max_tokens' in getattr(self.adapter, 'chat_options', ())
+
+    def chat(self, messages, max_new_tokens=32, *, options=None, on_token=None):
         if not hasattr(self.adapter, 'chat'): raise ValueError('Package does not provide chat')
+        supported = getattr(self.adapter, 'chat_options', ())
+        options = dict(options or {})
+        unsupported = sorted(set(options) - set(supported))
+        if unsupported: raise ValueError('This package does not support: ' + ', '.join(unsupported))
+        # None = the caller set no limit: a package that declares auto_max_tokens picks one, others keep 32
+        if max_new_tokens is None and not self.auto_max_tokens: max_new_tokens = 32
+        if on_token is not None and 'on_token' in supported: options['on_token'] = on_token
         # CPU-only input check before dispatch, as in predict: a rejected request must not fail the session.
         validate=getattr(self.adapter,'validate_chat_inputs',None)
-        if callable(validate):validate(messages, max_new_tokens)
-        return self._call('chat', lambda: self.adapter.chat(messages, max_new_tokens))
+        checked = {k: v for k, v in options.items() if k != 'on_token'}
+        if callable(validate):validate(messages, max_new_tokens, **checked)
+        return self._call('chat', lambda: self.adapter.chat(messages, max_new_tokens, **options))
 
     def generate(self, prompt, max_tokens, on_token=None):
         if self.manifest['runtime']['adapter'] != 'qwen35_replay':
