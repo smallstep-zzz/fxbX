@@ -180,6 +180,19 @@ class OriginalCheckpoint(unittest.TestCase):
    bad=dict(source,files={'model.safetensors':'0'*64})
    with self.assertRaisesRegex(ValueError,'checksum'):original_checkpoint(bad,download=download)
 
+ def test_every_shard_is_hashed_and_the_corrupt_one_is_named(self):
+  from fxbex.hub import original_checkpoint
+  with tempfile.TemporaryDirectory() as d:
+   files={f'model-{i}-of-5.safetensors':bytes([i])*1000 for i in range(4)}
+   files['model.safetensors.index.json']=b'{}'
+   for name,data in files.items():(Path(d)/name).write_bytes(data)
+   hashes={name:hashlib.sha256(data).hexdigest() for name,data in files.items()}
+   source={'repo':'org/orig','revision':'b'*40,'files':hashes}
+   download=lambda repo,file,revision,**k:str(Path(d)/file)
+   self.assertEqual(original_checkpoint(source,download=download),Path(d))
+   with self.assertRaisesRegex(ValueError,'model-2-of-5'):
+    original_checkpoint(dict(source,files=dict(hashes,**{'model-2-of-5.safetensors':'0'*64})),download=download)
+
  def test_a_single_pytorch_original_is_verified_and_read_safely(self):
   import torch
   from fxbex.hub import original_checkpoint
