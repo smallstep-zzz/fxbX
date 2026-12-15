@@ -112,6 +112,10 @@ class PortalTests(TestCase):
             config=json.load(response)
             self.assertEqual(config['model'],'test')
             self.assertEqual(len(config['model_key']),64)
+        with urlopen(base+'/v1/models/test') as response:
+            card=json.load(response);self.assertEqual((card['id'],card['object'],card['owned_by']),('test','model','fxbx'));self.assertIsInstance(card['created'],int)
+        with self.assertRaises(HTTPError) as missing:urlopen(base+'/v1/models/other')
+        self.assertEqual(missing.exception.code,404);self.assertIn('model_not_found',missing.exception.read().decode())
         with urlopen(base+'/playground') as response:self.assertIn("frame-ancestors 'self'",response.headers['Content-Security-Policy'])
         with urlopen(base+'/diagnostics.js') as response:self.assertIn(b'renderDiagnostic',response.read())
         svg=b'<svg xmlns="http://www.w3.org/2000/svg"/>'

@@ -52,12 +52,18 @@ class BrowserDemoTest(TestCase):
             self.assertEqual(page.headers.get_content_type(), 'text/html')
             self.assertIn(b'/demo/run', page.read())
         with self.request('/demo/config') as config:
-            self.assertEqual(json.load(config)['example'], sample)
+            body = json.load(config)
+            self.assertEqual(body['example'], sample)
+            self.assertIs(body['auto_max_tokens'], False)
         for expected in ('one', 'two'):
             with self.request('/demo/run', sample) as result:
                 self.assertEqual(json.load(result)['result'], {'text': expected})
         self.assertEqual(chat.call_count, 2)
         chat.assert_called_with(sample['messages'], 7)
+        # no limit in the request: the package chooses (a fixed 32 left reasoning models with an empty answer)
+        chat.side_effect = [{'text': 'three'}]
+        with self.request('/demo/run', {'messages': sample['messages']}):pass
+        chat.assert_called_with(sample['messages'], None)
 
     def test_decision_values_and_browser_request_guard(self):
         sample = {'state': 'duplicate charge', 'questions': {'team': {'type': 'choice'}}}

@@ -208,7 +208,7 @@ function showExample(sample) {
   }
   fields.replaceChildren(); settingFields.replaceChildren(); fieldId=0;
   if(config.method==='chat' && Array.isArray(sample.messages) && sample.messages.length===1 && sample.messages[0].role==='user' && typeof sample.messages[0].content==='string') {
-    const prompt=field('prompt',sample.messages[0].content), limit=field('max_new_tokens',sample.max_new_tokens ?? 32,settingFields);
+    const prompt=field('prompt',sample.messages[0].content), limit=field('max_new_tokens',sample.max_new_tokens ?? (config.auto_max_tokens?4096:32),settingFields);
     readInput=()=>({...sample,messages:[{role:'user',content:prompt()}],max_new_tokens:limit()});
   } else if(Object.keys(sample).length) {
     const entries=Object.entries(sample).sort(([a],[b])=>(a==='prompt'?-1:b==='prompt'?1:0));
@@ -297,7 +297,10 @@ form.addEventListener('submit',async event=>{
     }
     $('empty-result').hidden=true;document.querySelector('.result-stage').classList.toggle('text-output',!data.image_url);
     if(data.image_url) {const svg=data.image_type==='image/svg+xml';$('image').src=data.image_url;$('image').hidden=false;$('download').href=data.image_url;$('download').download=svg?'result.svg':'result.png';$('download').textContent=svg?'SVG 저장 ↓':'이미지 저장 ↓';$('download').hidden=false;}
-    else {const answer=result?.text ?? result?.answers ?? result?.decision ?? result;$('answer').textContent=typeof answer==='string'?answer:JSON.stringify(answer,null,2);}
+    else {let answer=result?.text ?? result?.answers ?? result?.decision ?? result;
+      // a reasoning model that hit its limit while thinking returns an empty answer: show why, and what it had written
+      if(answer===''&&typeof result?.reasoning==='string'&&result.reasoning)answer=(result.finish_reason==='length'?'(출력 한도에서 멈춰 답변이 비어 있습니다. 추론 내용만 표시합니다.)\n\n':'')+result.reasoning;
+      $('answer').textContent=typeof answer==='string'?answer:JSON.stringify(answer,null,2);}
     $('result').textContent=JSON.stringify(result,null,2);$('details').hidden=false;
     const seconds=((performance.now()-start)/1000).toFixed(2);
     status('완료 · '+seconds+'초','success');$('output-tag').textContent=seconds+'s';

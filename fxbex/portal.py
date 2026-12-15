@@ -10,6 +10,7 @@ import shlex
 import sys
 import threading
 import time
+from urllib.parse import unquote
 from urllib.request import urlopen
 import zipfile
 
@@ -337,6 +338,7 @@ class ModelManager:
 
 
 def handler(manager,port):
+    started=int(time.time())
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def send_bytes(self,code,data,mime,*,embedded=False):
@@ -360,10 +362,14 @@ def handler(manager,port):
                     data=base64.b64decode(value['base64'],validate=True)
                     if len(data)>32*1024**2 or value['mime'] not in ('image/png','image/jpeg','image/webp','image/svg+xml'):raise ValueError('Invalid image')
                     self.send_bytes(200,data,value['mime'])
-                elif self.path in ('/status','/v1/models'):
+                elif self.path in ('/status','/v1/models') or self.path.startswith('/v1/models/'):
                     snapshot=manager.snapshot();model=(snapshot['config'] or {}).get('model',snapshot['model'])
-                    self.send(200,{'object':'list','data':[{'id':model,'object':'model'}] if model else [],'loaded':snapshot['phase']=='ready','context_limit':snapshot['context_limit']})
-                else:self.send(404,{'error':{'message':'Unknown endpoint'}})
+                    card={'id':model,'object':'model','created':started,'owned_by':'fxbx'}
+                    if self.path.startswith('/v1/models/'):
+                        if model and unquote(self.path.removeprefix('/v1/models/'))==model:self.send(200,card)
+                        else:self.send(404,{'error':{'message':'The model does not exist or is not loaded','type':'invalid_request_error','param':None,'code':'model_not_found'}})
+                    else:self.send(200,{'object':'list','data':[card] if model else [],'loaded':snapshot['phase']=='ready','context_limit':snapshot['context_limit']})
+                else:self.send(404,{'error':{'message':'Unknown endpoint','type':'invalid_request_error','param':None,'code':'unknown_url'}})
             except Exception as exc:self.send(400,{'error':{**describe_error(exc), 'fatal':getattr(exc,'fatal',False)}})
         def do_POST(self):
             try:
