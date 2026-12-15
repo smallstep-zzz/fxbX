@@ -169,7 +169,7 @@ class ModelManager:
         if identifier is None:return self._replace(identifier,loras)
         say=lambda text:print(text,file=sys.stderr,flush=True)
         self.label='모델 준비 중'
-        say(f'모델을 적재합니다: {identifier}\n아직 요청을 받지 않습니다. "NPU package ready"가 나올 때까지 기다려 주세요.')
+        say(f'모델을 적재합니다: {identifier}\n아직 요청을 받지 않습니다. 적재 완료 메시지가 나올 때까지 기다려 주세요.')
         _load_with_progress(lambda:self._replace(identifier,loras),sys.stderr,self.report_interval,
                             lambda:None if self.prompting else self.label)
         if self.closing:return

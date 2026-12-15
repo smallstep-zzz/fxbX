@@ -179,6 +179,8 @@ class TerminalProgress(TestCase):
                 manager.start('owner/a@v1');manager.thread.result(timeout=10)
             text=out.getvalue()
             self.assertIn('아직 요청을 받지 않습니다',text)
+            # scripts detect readiness by this string, so it must not appear before the model is ready
+            self.assertEqual(text.count('NPU package ready'),int(service is Slow))
             self.assertIn('s elapsed',text)
             self.assertIn(expected,text)
 
