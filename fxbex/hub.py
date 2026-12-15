@@ -1,5 +1,6 @@
 """Resolve catalog model IDs to immutable, checksum-verified HF packages."""
 import hashlib,json,os,sys,shutil,tempfile,zipfile
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
 from urllib.parse import urlsplit
@@ -63,6 +64,13 @@ def _fetch_companions(download, repo, member, revision, target, refresh):
 TORCH_FILES=('.ckpt','.pt','.pth','.bin')
 
 
+def _sha256(path):
+    h=hashlib.sha256()
+    with path.open('rb') as stream:
+        for block in iter(lambda:stream.read(8*1024*1024),b''):h.update(block)
+    return h.hexdigest()
+
+
 def original_checkpoint(source, *, download=None):
     """Download the original HF checkpoint a plan names and verify every file's SHA-256.
 
@@ -84,13 +92,13 @@ def original_checkpoint(source, *, download=None):
         try:from huggingface_hub import hf_hub_download as download
         except ImportError:raise RuntimeError('Install download support: pip install huggingface_hub') from None
     print(f'Original weights: {repo}@{revision[:8]}',file=sys.stderr,flush=True)
-    paths={}
-    for name,expected in sorted(files.items()):
-        path=Path(download(repo,name,revision=revision));h=hashlib.sha256()
-        with path.open('rb') as stream:
-            for block in iter(lambda:stream.read(1024*1024),b''):h.update(block)
-        if h.hexdigest()!=expected:raise ValueError('Original checkpoint checksum mismatch: '+name)
-        paths[name]=path
+    paths={};pending={}
+    # Hash on worker threads (hashlib releases the GIL) while the next file downloads: a serial pass over ~100 GiB took ~90 s at every start.
+    with ThreadPoolExecutor(max(1,min(16,os.cpu_count() or 4,len(files)))) as pool:
+        for name in sorted(files):
+            paths[name]=Path(download(repo,name,revision=revision));pending[name]=pool.submit(_sha256,paths[name])
+        for name,expected in sorted(files.items()):
+            if pending[name].result()!=expected:raise ValueError('Original checkpoint checksum mismatch: '+name)
     if any(n.endswith(TORCH_FILES) for n in paths):return next(iter(paths.values()))
     shards=[n for n in paths if n.endswith('.safetensors')]
     if len(shards)==1:return paths[shards[0]]
