@@ -57,6 +57,7 @@ class WebDemo:
             'lora_hub': self.hub() is not None,
             'default_loras':getattr(session,'default_loras',[]),
             'method': method,
+            'auto_max_tokens': getattr(session, 'auto_max_tokens', False) is True,
             'inputs': contract.get('inputs') or {},
             'outputs': contract.get('outputs') or {},
             'example': sample,
@@ -91,8 +92,9 @@ class WebDemo:
         request = save_uploads(request, Path(self.session.report_dir).resolve() / 'demo' / 'uploads')
         inputs = resolve_sample({'example_input': request}, self.session.root, self.session.manifest)
         if self.config['method'] == 'chat':
+            # No limit given: a package that picks its own (auto_max_tokens) is not cut at 32, which left reasoning models with an empty answer.
             return {'result': invoke(lambda: self.session.chat(
-                inputs['messages'], inputs.get('max_new_tokens', 32)))}
+                inputs['messages'], inputs.get('max_new_tokens')))}
         contract=self.session.manifest.get('io_contract') or {}
         output=(contract.get('inputs') or {}).get('output') or {}
         if output.get('type')=='path':
