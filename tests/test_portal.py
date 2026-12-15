@@ -1,3 +1,4 @@
+import contextlib
 import base64,io,json,shlex,threading,time
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -161,6 +162,28 @@ class PortalTests(TestCase):
         self.assertEqual(cli_selection(['style=.4']),[{'id':'style','scale':.4}])
         for values in (['style=nan'],['a','a']):
             with self.assertRaises(ValueError):cli_selection(values)
+
+class TerminalProgress(TestCase):
+    def test_serve_tells_the_terminal_while_loading_and_on_failure(self):
+        class Slow(FakeService):
+            def load(self,*args,**kwargs):
+                time.sleep(0.2);return super().load(*args,**kwargs)
+        class Broken(Slow):
+            def load(self,*args,**kwargs):
+                time.sleep(0.1);raise RuntimeError('boom')
+        for service,expected in ((Slow,'NPU package ready: owner/a@v1'),(Broken,'모델 적재 실패: ')):
+            out=io.StringIO()
+            manager=ModelManager([{'id':'owner/a@v1','name':'a'}],service_factory=service,resolve=lambda value:'/tmp/a.fxbx')
+            self.addCleanup(manager.close);manager.report_interval=0.03
+            with contextlib.redirect_stdout(out),contextlib.redirect_stderr(out):
+                manager.start('owner/a@v1');manager.thread.result(timeout=10)
+            text=out.getvalue()
+            self.assertIn('아직 요청을 받지 않습니다',text)
+            # scripts detect readiness by this string, so it must not appear before the model is ready
+            self.assertEqual(text.count('NPU package ready'),int(service is Slow))
+            self.assertIn('s elapsed',text)
+            self.assertIn(expected,text)
+
 
 class SoftWorkerErrors(TestCase):
     def test_unexpected_worker_exit_is_fatal_and_reports_exit_code(self):

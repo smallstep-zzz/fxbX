@@ -126,8 +126,8 @@ def _runtime_call(callback, log):
         return callback()
 
 
-def _load_with_progress(callback, stream, interval=5):
-    """Report elapsed time without inventing a completion percentage."""
+def _load_with_progress(callback, stream, interval=5, label=lambda: 'Model loading'):
+    """Report elapsed time without inventing a completion percentage. label() names the stage; None pauses the reports."""
     stopped = threading.Event()
     started = time.monotonic()
     interactive = stream.isatty()
@@ -135,8 +135,13 @@ def _load_with_progress(callback, stream, interval=5):
     def report():
         nonlocal displayed
         while not stopped.wait(interval):
-            message = f'Model loading... {int(time.monotonic() - started)}s elapsed'
-            print(('\r' if interactive else '') + message, end='' if interactive else '\n', file=stream, flush=True)
+            name = label()
+            if name is None:
+                continue
+            message = f'{name}... {int(time.monotonic() - started)}s elapsed'
+            # \033[K clears the rest of the line: a shorter stage name must not leave the tail of a longer one
+            print(('\r' if interactive else '') + message + ('\033[K' if interactive else ''),
+                  end='' if interactive else '\n', file=stream, flush=True)
             displayed = True
     thread = threading.Thread(target=report, daemon=True)
     thread.start()

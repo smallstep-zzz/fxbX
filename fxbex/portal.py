@@ -17,6 +17,7 @@ from .hub import CATALOG, catalog_matches, resolve_package, _local_package
 from .diagnostics import describe_error, worker_exit
 from .lora import scene_prompt
 from .web_demo import DEMO_BODY_LIMIT
+from .cli import _load_with_progress
 from .openai_chat import respond
 from .openai_images import generate as generate_images
 from .service import PackageService, WorkerRequestError
@@ -104,6 +105,7 @@ class ModelManager:
         self.closing=False;self.phase='idle';self.error='';self.started=None;self.config=None;self.default_loras=loras or []
         self.pending = None
         self.failure = None
+        self.label='';self.prompting=False;self.report_interval=5
         self.initial=None
         if initial:
             path=Path(initial).expanduser()
@@ -163,6 +165,21 @@ class ModelManager:
         return self.snapshot()
 
     def _switch(self,identifier,loras):
+        """Load in the background, telling the terminal too: until it finishes no request is accepted."""
+        if identifier is None:return self._replace(identifier,loras)
+        say=lambda text:print(text,file=sys.stderr,flush=True)
+        self.label='모델 준비 중'
+        say(f'모델을 적재합니다: {identifier}\n아직 요청을 받지 않습니다. 적재 완료 메시지가 나올 때까지 기다려 주세요.')
+        _load_with_progress(lambda:self._replace(identifier,loras),sys.stderr,self.report_interval,
+                            lambda:None if self.prompting else self.label)
+        if self.closing:return
+        failure=self.failure
+        if failure:
+            log=f' (로그: {failure["log"]})' if failure.get('log') else ''
+            say(f'모델 적재 실패: {failure["message"]}{log}')
+        else:print('NPU package ready: '+identifier,flush=True)
+
+    def _replace(self,identifier,loras):
         old = self.service
         previous = self.current
         previous_config = self.config
@@ -189,7 +206,6 @@ class ModelManager:
                 return
             stage = 'load'
             self._load(service, identifier, loras)
-            print('NPU package ready: '+identifier,flush=True)
         except Exception as exc:
             detail = {**describe_error(exc), 'stage':stage, 'model':identifier}
             if stage == 'load' and getattr(service, 'log_path', None):
@@ -236,9 +252,12 @@ class ModelManager:
         attempted.update(missing)
         self.progress('installing','필요한 패키지 설치 확인 중 · 서버를 실행한 터미널을 확인하세요')
         try:
+            self.prompting=True
             if not offer_install(MissingPackages(missing),sys.stderr):return False
         except Exception as install_error:
             raise WorkerRequestError('패키지 설치에 실패했습니다: '+str(install_error)[:300],fatal=False) from install_error
+        finally:
+            self.prompting=False
         from importlib import invalidate_caches
         invalidate_caches()
         return True
