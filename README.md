@@ -58,6 +58,14 @@ fxbx serve --port 8000
 
 채팅은 `http://127.0.0.1:8000/v1/chat/completions`에서 OpenAI 호환 요청(스트리밍, `usage`, `stop`; 샘플링·도구 호출·`reasoning_effort`는 지원하는 어댑터에서만)을, 이미지 생성 모델은 `/v1/images/generations`에서 OpenAI 호환 요청(`prompt`, `n`≤4, `size`, `seed`·`steps` 확장)을 받아 `b64_json`으로 돌려줍니다. 예측 모델은 `/predict`에서 JSON 입력을 받습니다. 지원하는 생성 옵션은 모델과 어댑터에 따라 달라집니다.
 
+### 스킬 쓰기
+
+`SKILL.md` 폴더(`skills/이름/SKILL.md`)를 서빙 중인 채팅 모델에 연결합니다. 모델이 고른 스킬의 지침을 대화에 넣고, 스킬이 요구하는 명령은 보여 준 뒤 `y`를 입력해야 실행합니다. 예시는 [examples/skills](examples/skills)에 있습니다.
+
+```bash
+python -m fxbex.skill_chat --url http://127.0.0.1:8000 --skills examples/skills
+```
+
 ### 브라우저 화면과 SSH 터널
 
 `fxbx serve`로 모델을 적재하면 `http://127.0.0.1:PORT/`에서 브라우저 실행 화면을 열 수 있습니다. 화면은 패키지의 입력 예제를 불러오고, 채팅 답변·생성 이미지·의사결정 결과를 표시합니다. 예제 입력은 [examples/web](examples/web)에 있습니다.
