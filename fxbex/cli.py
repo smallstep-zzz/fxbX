@@ -175,6 +175,7 @@ def _main(argv, resources):
   fxbx serve --port 8000
   fxbx serve model.fxbx --port 8000
   fxbx serve model.fxbx --device 1
+  fxbx serve Qwen/Qwen4-35B-A3B@ctx96k-0.3 --port 8000   # chat page can install skills from a GitHub repo
   fxbx cache list
   fxbx cache remove org/model
   fxbx doctor

@@ -55,7 +55,7 @@ def serve(session,port,*,invoke=None):
             self.send_header('Cache-Control','no-store')
             # A generated SVG is model output: if opened directly it must not run scripts or fetch anything.
             self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" if mime=='image/svg+xml' else
-                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(data)
         def do_POST(self):

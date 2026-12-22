@@ -346,7 +346,7 @@ def handler(manager,port):
             self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff')
             # A generated SVG is model output: if opened directly it must not run scripts or fetch anything.
             self.send_header('Content-Security-Policy',"default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox" if mime=='image/svg+xml' else
-                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
+                             "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; frame-src 'self'; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; frame-ancestors "+("'self'" if embedded else "'none'")+"; base-uri 'none'")
             self.end_headers();self.wfile.write(data)
         def send(self,code,value):self.send_bytes(code,json.dumps(value,ensure_ascii=False).encode(),'application/json')
         def do_GET(self):

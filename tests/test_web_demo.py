@@ -65,6 +65,14 @@ class BrowserDemoTest(TestCase):
         with self.request('/demo/run', {'messages': sample['messages']}):pass
         chat.assert_called_with(sample['messages'], None)
 
+    def test_page_may_only_reach_itself_and_the_github_skill_hosts(self):
+        self.start('chat', {'messages': [{'role': 'user', 'content': 'Hi'}]}, chat=Mock())
+        with self.request('/') as page:
+            policy = dict(part.strip().split(' ', 1) for part in page.headers['Content-Security-Policy'].split(';') if ' ' in part.strip())
+            body = page.read()
+        self.assertEqual(policy['connect-src'], "'self' https://raw.githubusercontent.com https://api.github.com")
+        self.assertIn(b'/v1/chat/completions', body)  # chat is read as a stream
+
     def test_decision_values_and_browser_request_guard(self):
         sample = {'state': 'duplicate charge', 'questions': {'team': {'type': 'choice'}}}
         predict = Mock(return_value={'answers': {'team': {'choice': 'billing', 'probabilities': {'billing': 0.9}}}})

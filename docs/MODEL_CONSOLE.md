@@ -17,6 +17,8 @@ fxbx serve stabilityai/sdxl-turbo --port 8000
 fxbx serve ./model.fxbx --port 8000
 ```
 
+채팅 모델은 같은 화면에서 **스킬**을 설치해 쓸 수 있습니다. GitHub 저장소 주소(`https://github.com/…/…`)를 넣거나 프롬프트로 보내면 `SKILL.md`를 찾아 설치합니다. 예: `fxbx serve Qwen/Qwen4-35B-A3B@ctx96k-0.3 --port 8000`. 자세한 내용은 [README](../README.md#스킬-쓰기)를 보세요.
+
 **호출 샘플**에서 서빙 재실행 명령과 Python HTTP 호출 코드를 복사합니다.
 호출은 이미 적재된 worker를 재사용합니다. 입력·LoRA를 바꾸면 코드가 갱신됩니다.
 기본은 LoRA 없이 실행하며, 지원 패키지는 접힌 **파인튜닝 · LoRA 추가 옵션**에서
