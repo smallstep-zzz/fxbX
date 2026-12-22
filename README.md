@@ -12,6 +12,17 @@ fxbx run yolo11-onnx --sample
 fxbx chat Qwen3.5-9B-FP8-dynamic
 ```
 
+### 채팅 모델 서빙과 스킬
+
+채팅 모델을 서빙하면 브라우저 화면에서 **스킬**(`SKILL.md`)을 설치해 쓸 수 있습니다. GitHub 저장소 주소만 넣으면 됩니다. 자세한 사용법은 [스킬 쓰기](#스킬-쓰기)를 보세요.
+
+```bash
+python -m pip install --upgrade fxbx
+fxbx serve Qwen/Qwen4-35B-A3B@ctx96k-0.3 --port 8000
+```
+
+`http://127.0.0.1:8000/`을 열고(원격 서버라면 SSH 터널 사용) 스킬 란에 `https://github.com/danielwh2/sprite-stacking` 같은 주소를 넣거나, 프롬프트에 주소를 그대로 보내세요.
+
 모델명으로 실행하면 카탈로그에서 릴리스를 찾아 파일을 내려받고 공유 캐시를 재사용합니다. `org/model@release`로 버전을 지정할 수 있습니다. 로컬 `.fxbx`와 기존 `.fxbex` 파일도 열 수 있습니다. 채팅은 `/reset`으로 초기화하고 `/quit`으로 종료합니다. 채팅 모델을 한 번만 실행하려면 `fxbx run MODEL --sample`을 사용합니다.
 
 ```bash
@@ -56,11 +67,24 @@ with LLM("chat.fxbx") as model:
 fxbx serve --port 8000
 ```
 
+모델을 지정하면 바로 적재합니다. 예를 들어 Qwen4 채팅 모델은 다음과 같이 서빙합니다.
+
+```bash
+fxbx serve Qwen/Qwen4-35B-A3B@ctx96k-0.3 --port 8000
+```
+
 채팅은 `http://127.0.0.1:8000/v1/chat/completions`에서 OpenAI 호환 요청(스트리밍, `usage`, `stop`; 샘플링·도구 호출·`reasoning_effort`는 지원하는 어댑터에서만)을, 이미지 생성 모델은 `/v1/images/generations`에서 OpenAI 호환 요청(`prompt`, `n`≤4, `size`, `seed`·`steps` 확장)을 받아 `b64_json`으로 돌려줍니다. 예측 모델은 `/predict`에서 JSON 입력을 받습니다. 지원하는 생성 옵션은 모델과 어댑터에 따라 달라집니다.
 
 ### 스킬 쓰기
 
-`SKILL.md` 폴더(`skills/이름/SKILL.md`)를 서빙 중인 채팅 모델에 연결합니다. 모델이 고른 스킬의 지침을 대화에 넣고, 스킬이 요구하는 명령은 보여 준 뒤 `y`를 입력해야 실행합니다. 예시는 [examples/skills](examples/skills)에 있습니다.
+채팅 모델을 서빙하면 브라우저 화면(`http://127.0.0.1:8000/`)의 **스킬**에서 `SKILL.md`를 설치해 쓸 수 있습니다.
+
+- GitHub 저장소 주소(`https://github.com/danielwh2/sprite-stacking`)만 넣고 **스킬 설치**를 누르면 저장소의 `SKILL.md`를 모두 찾습니다. 하나면 바로, 여러 개면 목록에서 골라 설치합니다. `…/tree/main/skills`처럼 폴더 주소나 `…/blob/…/SKILL.md` 주소, `SKILL.md` 내용 붙여넣기도 됩니다.
+- 프롬프트에 저장소 주소만 보내거나 `이 스킬 설치해줘 https://github.com/…`라고 써도 같게 동작합니다. 설치 전에 내용을 보여 주고 확인을 받습니다.
+- 체크한 스킬의 지침이 질문과 함께 모델에 전달됩니다. 스킬 폴더의 `scripts`·`references` 같은 다른 파일은 가져오지 않습니다. 스킬은 그 브라우저에만 저장되며, 이 화면은 명령을 실행하지 않습니다. 긴 스킬은 답이 나오기 시작할 때까지 오래 걸립니다.
+- 채팅 답은 생성되는 대로 화면에 이어서 보입니다.
+
+명령까지 실행해야 하는 스킬은 터미널에서 씁니다. 모델이 고른 스킬의 지침을 불러오고, 명령은 보여 준 뒤 `y`를 입력해야 실행합니다. 예시는 [examples/skills](examples/skills)에 있습니다.
 
 ```bash
 python -m fxbex.skill_chat --url http://127.0.0.1:8000 --skills examples/skills
